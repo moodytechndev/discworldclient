@@ -394,6 +394,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(ringWorry(worn, 'home', 'very good'), 'decent');
   assert.strictEqual(ringWorry(worn, 'bios', 'good'), null);
   assert.strictEqual(ringWorry(worn, 'home', 'off'), null);
+  // "decent" is a better condition than "fairly good".
+  assert.strictEqual(ringWorry(worn, 'home', 'fairly good'), null);
+  assert.strictEqual(ringWorry([{ name: 'home', cond: 'fairly good' }], 'home', 'decent'), 'fairly good');
   const paper = new Scene();
   paper.line('There are two obvious exits: north and south.');
   for (const way of ['backward', 'forward-left', 'right']) {

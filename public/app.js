@@ -583,7 +583,7 @@ document.querySelectorAll('.filters input').forEach((box) => box.addEventListene
 
 // ---------------- rings ----------------
 const COND = { excellent: ['EXC', '#6cbf6c'], 'very good': ['V.GD', '#9fd06a'], good: ['GOOD', '#c8d060'],
-  fairly: ['FAIR', '#d6b34a'], fair: ['FAIR', '#d6b34a'], decent: ['DEC', '#e09a4a'], poor: ['POOR', '#e0704a'] };
+  decent: ['DEC', '#d6b34a'], 'fairly good': ['FAIR', '#e09a4a'], poor: ['POOR', '#e0704a'] };
 
 function drawRings() {
   const q = $('#ringfilter').value.trim().toLowerCase();
@@ -1135,7 +1135,7 @@ function drawSkills() {
     return box.replaceChildren();
   }
   const when = (at) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('#skillinfo').textContent = `Checked ${when(s.at)}` + (s.since ? `. Green marks what went up since ${when(s.since)}.` : '.');
+  $('#skillinfo').textContent = `Checked ${when(s.at)}` + (s.since ? `. Green marks what went up since ${when(s.since)}.` : '.') + ' Click a ▸ heading to open it.';
   const find = $('#skillfilter').value.trim().toLowerCase();
   const number = (n) => (n === null ? '' : String(n));
   const row = (r, label, depth) => el('div', { className: 'skill' + (r.gain > 0 ? ' up' : ''), title: r.path },
@@ -1158,9 +1158,12 @@ function drawSkills() {
     ...[...groups].map(([top, rows]) => {
       const first = rows.find((r) => r.path === top) || { path: top, level: null, bonus: null };
       const up = rows.filter((r) => r.gain > 0).length;
+      const under = rows.filter((r) => r.path !== top);
+      // Nothing inside: a plain line, so only the headings that open look as if they do.
+      if (!under.length) return row({ ...first, gain: first.gain || 0 }, top, 0);
       const summary = el('summary', {}, row({ ...first, gain: first.gain || 0 }, top + (up ? ` (${up} up)` : ''), 0));
       const more = el('details', { open: openSkills.has(top) }, summary,
-        ...rows.filter((r) => r.path !== top).map((r) => row(r, r.path.split('.').at(-1), r.path.split('.').length - 1)));
+        ...under.map((r) => row(r, r.path.split('.').at(-1), r.path.split('.').length - 1)));
       more.ontoggle = () => (more.open ? openSkills.add(top) : openSkills.delete(top));
       return more;
     }));
