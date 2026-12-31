@@ -588,7 +588,7 @@ const MapStyle = (() => {
         block(12, '#6a4228');
         ctx.fillStyle = '#f4d890'; ctx.beginPath(); ctx.moveTo(x - 3 * z, y + 4 * z); ctx.lineTo(x - 3 * z, y - z); ctx.arc(x, y - z, 3 * z, Math.PI, 0); ctx.lineTo(x + 3 * z, y + 4 * z); ctx.fill();
       } else if (r[5] === 'shop') block(10, '#4f9a5a');
-      else if (r[5] === 'trader') block(9, '#4a78b0');
+      // People who only carry things ("trader") get no square: most are passers-by. Find still knows them.
       else if (r[4] === 'inside') block(9, '#c0744f');
       else if (r[4] === 'underwater') block(7, '#6aaed0');
       else { ctx.fillStyle = green.has(r[1] + ',' + r[2]) ? '#4f7a34' : '#b89b62'; ctx.beginPath(); ctx.arc(x, y, 1.7 * z, 0, Math.PI * 2); ctx.fill(); }
