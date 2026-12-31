@@ -79,9 +79,7 @@ Log out of MUSHclient first if it is using the same character.
 ## Needs
 
 - Node.js 24 or later.
-- Quow's plugins in `..\quow_plugins`. The maps and room data are Quow's and
-  are read from there, not copied. If you share this folder with someone,
-  they need their own copy of Quow's plugins.
+- Quow's plugins in `..\quow_plugins` when run from this folder. The installed app can fetch them for you.
 
 Settings, rings and bookmarks are saved in `userdata.json`. To change the
 server, create `config.json`, for example:
@@ -94,7 +92,11 @@ server, create `config.json`, for example:
 
 ## Installed app
 
-`npm run dist` builds `dist/Discworld Client Setup <version>.exe`. The installed app keeps its settings and logs in `%APPDATA%\Discworld Client` and reads maps from your own `quow_plugins` folder.
+`npm run dist` builds `dist/Discworld Client Setup <version>.exe`. The installed app keeps its settings and logs in `%APPDATA%\Discworld Client` and reads maps from your own `quow_plugins` folder. If there is none, it offers to download Quow's pack from quow.co.uk, to choose a folder you already have, or to run without maps.
+
+## The maps
+
+The maps are by **Airk and Kefka**, updated for Quow's plugin; the map data and the terrain picture of the Disc are by **[Quow](https://quow.co.uk/)**. None of it is part of this project or its installer: it is read from your own computer.
 
 ## Updates
 

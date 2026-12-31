@@ -191,6 +191,32 @@ const assert = require('assert');
   assert(!user.others.Dejones);
 }
 
+// Only the files the client reads come out of a downloaded pack, and none can land outside its folder.
+{
+  const zlib = require('zlib');
+  const { unzip } = require('../lib/getmaps');
+  const zip = (entries) => {
+    const bodies = [], list = [];
+    let at = 0;
+    for (const [name, text, method] of entries) {
+      const data = method ? zlib.deflateRawSync(Buffer.from(text)) : Buffer.from(text), n = Buffer.from(name);
+      const local = Buffer.alloc(30), central = Buffer.alloc(46);
+      local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(method, 8); local.writeUInt32LE(data.length, 18); local.writeUInt16LE(n.length, 26);
+      central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(method, 10); central.writeUInt32LE(data.length, 20); central.writeUInt16LE(n.length, 28); central.writeUInt32LE(at, 42);
+      bodies.push(local, n, data); list.push(central, n);
+      at += 30 + n.length + data.length;
+    }
+    const directory = Buffer.concat(list), end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(at, 16);
+    return Buffer.concat([...bodies, directory, end]);
+  };
+  const files = unzip(zip([['QuowMinimap.xml', 'maps list', 8], ['maps/am.png', 'picture', 0], ['maps/_quowmap_database.db', 'rooms', 8],
+    ['maps/_quowmap_userdata.db', 'yours', 0], ['../outside.png', 'no', 0], ['maps/../../outside.png', 'no', 0], ['extra.dll', 'no', 0]]));
+  assert.deepStrictEqual([...files.keys()], ['QuowMinimap.xml', 'maps/am.png', 'maps/_quowmap_database.db']);
+  assert.strictEqual(String(files.get('maps/_quowmap_database.db')), 'rooms');
+  assert.throws(() => unzip(Buffer.from('not a zip file at all, only words')), /not a zip/);
+}
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

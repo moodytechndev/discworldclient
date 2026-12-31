@@ -1,29 +1,54 @@
 'use strict';
 // The installed app: runs the same server inside Electron and shows its page.
-const { app, BrowserWindow, Menu, dialog, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, ipcMain, net } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const fs = require('fs');
-const net = require('net');
+const sockets = require('net');
 const path = require('path');
+const { getMaps, hasMaps } = require('./lib/getmaps');
 
 const PORT = +process.env.DWC_LISTEN || 8765;
 const URL = `http://127.0.0.1:${PORT}`;
 let main = null;
 
-const isQuow = (dir) => !!dir && fs.existsSync(dir) && fs.readdirSync(dir).some((f) => /\.(db|xml)$/i.test(f));
-
-// Quow's maps are read where you have them; they are not part of this app.
-function findQuow(saved) {
+// Quow's maps are read from your own computer; they are not part of this app. If there are none,
+// you can have the app fetch Quow's pack from his site, point it at a copy, or play without.
+async function findQuow(saved, data) {
   let known = null;
   try { known = JSON.parse(fs.readFileSync(saved, 'utf8')).quowDir; } catch { /* first run */ }
-  const found = [process.env.DWC_QUOW, known, 'E:\\MUSHclientx64\\quow_plugins', 'C:\\MUSHclient\\quow_plugins', 'C:\\Program Files (x86)\\MUSHclient\\quow_plugins'].find(isQuow);
+  const fetched = path.join(data, 'quow_plugins');
+  const found = [process.env.DWC_QUOW, known, 'E:\\MUSHclientx64\\quow_plugins', 'C:\\MUSHclient\\quow_plugins', 'C:\\Program Files (x86)\\MUSHclient\\quow_plugins', fetched].find(hasMaps);
   if (found) return found;
-  const picked = dialog.showOpenDialogSync({ title: "Where is Quow's \"quow_plugins\" folder? (Cancel to play without maps)", properties: ['openDirectory'] });
-  return picked?.[0] || null;
+  for (;;) {
+    const { response } = await dialog.showMessageBox({
+      type: 'question', title: 'Discworld Client', noLink: true, defaultId: 0, cancelId: 2,
+      message: 'There are no maps on this computer yet.',
+      detail: "The maps are by Airk and Kefka, with map data and updates by Quow.\n\n\"Get the maps\" downloads Quow's own pack (about 9 MB) from quow.co.uk to this computer.",
+      buttons: ['Get the maps', 'I already have them...', 'Play without maps'],
+    });
+    if (response === 2) return null;
+    if (response === 1) {
+      const picked = dialog.showOpenDialogSync({ title: "Choose Quow's \"quow_plugins\" folder", properties: ['openDirectory'] })?.[0];
+      if (hasMaps(picked)) return picked;
+      if (picked) await dialog.showMessageBox({ type: 'warning', title: 'Discworld Client', message: 'The maps are not in that folder.' });
+      continue;
+    }
+    const wait = new BrowserWindow({ width: 380, height: 130, resizable: false, minimizable: false, title: 'Discworld Client', backgroundColor: '#15161b', autoHideMenuBar: true });
+    wait.loadURL('data:text/html,<body style="margin:0;padding:34px 24px;background:%2315161b;color:%23eee;font:15px Segoe UI,sans-serif">Getting the maps from quow.co.uk...</body>');
+    try {
+      await getMaps(fetched, (url) => net.fetch(url));
+      return fetched;
+    } catch (e) {
+      console.error('[maps] ' + e.message);
+      await dialog.showMessageBox({ type: 'error', title: 'Discworld Client', message: 'The maps could not be downloaded.', detail: e.message });
+    } finally {
+      wait.destroy();
+    }
+  }
 }
 
 const portFree = () => new Promise((resolve) => {
-  const probe = net.createServer().once('error', () => resolve(false)).once('listening', () => probe.close(() => resolve(true))).listen(PORT, '127.0.0.1');
+  const probe = sockets.createServer().once('error', () => resolve(false)).once('listening', () => probe.close(() => resolve(true))).listen(PORT, '127.0.0.1');
 });
 
 // A new version is looked for as the app opens and every three hours, and downloaded on its own.
@@ -57,7 +82,7 @@ async function start() {
     dialog.showErrorBox('Discworld Client', 'Another copy of the client is still running. Close it, wait a minute, and start this again.');
     return app.quit();
   }
-  const quow = findQuow(saved);
+  const quow = await findQuow(saved, data);
   if (quow) {
     fs.writeFileSync(saved, JSON.stringify({ quowDir: quow }));
     process.env.DWC_QUOW = quow;
@@ -91,6 +116,8 @@ async function start() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  // The small window shown while maps download closes before the real one opens; that is not the end.
+  app.on('window-all-closed', () => {});
   app.on('second-instance', () => { if (main) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); } });
   app.whenReady().then(start);
 }
