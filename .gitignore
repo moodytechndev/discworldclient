@@ -1,0 +1,7 @@
+node_modules/
+dist/
+logs/
+*.log
+userdata*.json
+config.json
+screenshot.jpg

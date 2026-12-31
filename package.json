@@ -1,0 +1,59 @@
+{
+  "name": "discworld-client",
+  "productName": "Discworld Client",
+  "version": "1.1.2",
+  "description": "A graphical client for Discworld MUD",
+  "author": "Dejones",
+  "private": true,
+  "main": "electron.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "build": {
+    "appId": "local.discworld.client",
+    "productName": "Discworld Client",
+    "files": [
+      "electron.js",
+      "preload.js",
+      "server.js",
+      "lib/**/*",
+      "public/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Discworld Client",
+      "artifactName": "Discworld-Client-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "moodytechndev",
+      "repo": "discworldclient"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discworld Client</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+</head>
+<body>
+<header>
+  <button id="connect">Connect</button>
+  <span id="status">Not connected</span>
+  <span id="who"></span>
+  <div class="bar hp"><i></i><b>HP</b></div>
+  <div class="bar gp"><i></i><b>GP</b></div>
+  <div class="bar burden"><i></i><b>Burden</b></div>
+  <button id="xpgraph" hidden><canvas></canvas></button>
+  <button id="openkeys" title="Import your aliases and arrange your buttons">Buttons</button>
+  <button id="opensetup">Setup</button>
+</header>
+<div id="alert" role="alert" hidden></div>
+<div id="update" role="status" hidden><span id="updatetext"></span><button type="button" id="updatenow">Restart and update</button><button type="button" id="updatelater">Later</button></div>
+<div id="bookback" hidden></div>
+<main>
+  <section id="mapside">
+    <div class="tools">
+      <select id="mapselect" aria-label="Map"></select>
+      <button id="zoomout" title="Zoom out">−</button>
+      <button id="zoomin" title="Zoom in">+</button>
+      <button id="follow" class="on">Follow me</button>
+      <button id="stop">Stop walking</button>
+      <button id="newstyle" title="Switch between the redrawn map and Quow's original">New map</button>
+      <button id="showkey" title="Show Quow's colour and icon key">Key</button>
+      <button id="showscene" class="on" title="Show or hide the room picture">Picture</button>
+    </div>
+    <div id="mapbox"><canvas id="map"></canvas><div id="key" hidden></div></div>
+    <div id="pick">Click a room to select it. Double-click to walk there.</div>
+    <div id="exits"></div>
+    <div id="details"></div>
+    <div id="players"></div>
+  </section>
+  <section id="game">
+    <div id="scenebox"><canvas id="scene" aria-label="Picture of the room"></canvas></div>
+    <div id="thing" class="tools"></div>
+    <div id="output" aria-live="polite"></div>
+    <div id="mine" class="panel">
+    <h4>Shields and actions</h4>
+    <div id="shields" class="tools"></div>
+    <div id="party" hidden></div>
+    <div id="group" class="tools"></div>
+    <div id="ksnote" role="status" hidden></div>
+    <div id="attackbar" class="tools">
+      <select id="guild" aria-label="Guild"></select>
+      <input id="target" placeholder="Target" spellcheck="false">
+      <select id="shieldwho" aria-label="Who to cast on" title="Who to shield, float, cover or dry"></select>
+      <button id="check" title="Look through inventory and containers">Check components</button>
+      <button id="askspells" title="Sends &quot;components for&quot; each spell on your buttons">Ask what spells need</button>
+    </div>
+    <div id="attacks"></div>
+    <div id="tactics" class="tools">
+      <span>Tactics</span>
+      <select data-tactic="attitude" title="How hard you press: offensive attacks better, defensive guards better"><option value="">Attitude…</option><option>insane</option><option>offensive</option><option>neutral</option><option>defensive</option><option>wimp</option></select>
+      <select data-tactic="response" title="What you do when attacked"><option value="">Response…</option><option>dodge</option><option>neutral</option><option>parry</option></select>
+      <select data-tactic="focus" title="Where on your target to aim"><option value="">Aim at…</option><option>upper body</option><option>lower body</option><option>head</option><option>neck</option><option>chest</option><option>abdomen</option><option>arms</option><option>hands</option><option>legs</option><option>feet</option><option>none</option></select>
+      <button type="button" id="showtactics" title="Sends &quot;options combat tactics&quot;">Show</button>
+    </div>
+    <div id="utilitybar" class="tools">
+      <input id="spellwhat" placeholder="Item / food / corpse" spellcheck="false" aria-label="What to cast on">
+      <div id="utility"></div>
+    </div>
+    </div>
+    <div id="buttons"></div>
+    <form id="form" autocomplete="off">
+      <input id="input" type="text" placeholder="Type a command" spellcheck="false" autocomplete="off">
+      <button>Send</button>
+    </form>
+  </section>
+  <aside>
+    <div id="chatbox" class="box">
+      <div class="filters">
+        <label><input type="checkbox" value="tell" checked> Tells</label>
+        <label><input type="checkbox" value="group" checked> Group</label>
+        <label><input type="checkbox" value="say" checked> Says</label>
+        <label><input type="checkbox" value="talker" checked> Talker</label>
+      </div>
+      <div id="chat"></div>
+    </div>
+    <div id="toolbox" class="box">
+    <div class="bookhead">
+      <span id="booktitle">Your Book</span>
+      <button type="button" id="bookwide" title="Open the book large">Open wide</button>
+      <button type="button" id="bookside" title="Put it back, open, at the side">Keep at side</button>
+      <button type="button" id="bookshut" title="Shut the book to its cover">Close book</button>
+    </div>
+    <nav>
+      <button data-tab="rings" class="on">Rings</button>
+      <button data-tab="supplies">Inventory</button>
+      <button data-tab="money">Money</button>
+      <button data-tab="me">Me</button>
+      <button data-tab="skills">Skills</button>
+      <button data-tab="companion">Companion</button>
+      <button data-tab="taxi">Taxi</button>
+      <button data-tab="find">Find</button>
+      <button data-tab="room">Room</button>
+    </nav>
+    <div id="bookcover" role="button" tabindex="0"><b id="covertitle">Your Book</b><small>Click the cover or a bookmark to open it</small></div>
+    <div class="tab" id="tab-rings">
+      <div class="tools"><button id="scan">Scan rings</button><input id="ringfilter" placeholder="Filter"></div>
+      <p id="ringinfo"></p>
+      <div id="rings"></div>
+    </div>
+    <div class="tab" id="tab-money" hidden>
+      <div class="tools"><button id="countmoney" title="Sends &quot;i&quot; and &quot;money brief&quot;">Check money</button></div>
+      <details class="moneytool" id="banktool" open>
+        <summary title="After a withdraw, deposit or &quot;say collect&quot;, &quot;i&quot; and &quot;money brief&quot; are sent too, to count your purse">Bank</summary>
+        <div class="tools"><input id="bankamount" placeholder="Amount, e.g. 50 Rh" autocomplete="off" spellcheck="false" aria-label="Amount to withdraw or deposit"></div>
+        <div class="tools"><button type="button" data-money="withdraw">Withdraw</button><button type="button" data-money="deposit">Deposit</button><button type="button" data-money="depositall" title="Sends &quot;deposit money&quot;: everything in your purse">Deposit all</button><button type="button" data-money="balance" title="Sends &quot;balance&quot;">Balance</button></div>
+      </details>
+      <details class="moneytool" id="changetool" open>
+        <summary>Money changer</summary>
+        <div class="tools"><input id="changecoins" placeholder="Coins, e.g. 15 dollars" autocomplete="off" spellcheck="false" aria-label="Coins to change"></div>
+        <div class="tools"><button type="button" data-money="sell" title="Changes these coins into the local money">Sell for local</button><button type="button" data-money="sellall" title="Sends &quot;sell coins&quot;: all your foreign money">Sell all foreign</button><button type="button" data-money="rates" title="Sends &quot;read sign&quot;">Rates</button></div>
+        <div class="tools"><select id="changecountry" aria-label="Money to buy"><option>Ankh-Morpork</option><option>Counterweight Continent</option><option>Djelibeybi</option><option>Ephebe</option><option>Genua</option><option>Lancre</option></select><button type="button" data-money="buy" title="Buys that country's money with the coins above">Buy</button></div>
+      </details>
+      <details class="moneytool" id="cointool">
+        <summary>Money systems</summary>
+        <div class="tools"><select id="coinsystem" aria-label="Which money"></select></div>
+        <div id="cointable"></div>
+      </details>
+      <div id="money"></div>
+    </div>
+    <div class="tab" id="tab-supplies" hidden>
+      <div class="tools"><button id="indexall" title="Sends &quot;i&quot;, then looks in each of your containers">Index everything</button><button id="recount">Count now</button><button id="popout">Own window</button></div>
+      <input id="sfilter" type="search" placeholder="Where is my..." autocomplete="off">
+      <div id="supplies"></div>
+    </div>
+    <div class="tab" id="tab-me" hidden>
+      <div class="tools"><button id="lookme">Read my description</button><button id="resetme">Undo my changes</button></div>
+      <canvas id="portrait" aria-label="Picture of your character"></canvas>
+      <p id="meinfo"></p>
+      <div id="features"></div>
+    </div>
+    <div class="tab" id="tab-skills" hidden>
+      <div class="tools"><button id="checkskills" title="Sends &quot;skills&quot;">Check skills</button><input id="skillfilter" type="search" placeholder="Filter" autocomplete="off"></div>
+      <p id="skillinfo"></p>
+      <div id="skills"></div>
+    </div>
+    <div class="tab" id="tab-taxi" hidden>
+      <label class="field">Passenger <input id="tpassenger" autocomplete="off"></label>
+      <label class="field">Ring <input id="tring" list="trings" autocomplete="off" title="The one word your bjt alias takes"></label>
+      <datalist id="trings"></datalist>
+      <div id="tasked"></div>
+      <div id="tbuttons" class="tools"></div>
+      <p id="tnote"></p>
+    </div>
+    <div class="tab" id="tab-companion" hidden>
+      <div class="tools"><input id="cword" list="ckinds" aria-label="What you call your companion" placeholder="cloud, horse..."><button id="cpopout">Own window</button></div>
+      <datalist id="ckinds"><option value="cloud"><option value="horse"><option value="camel"><option value="broomstick"><option value="carpet"></datalist>
+      <div id="cstatus"></div>
+      <div class="tools"><input id="citem" placeholder="Item, food or name"></div>
+      <div id="cbuttons"></div>
+      <details id="mountbox" open><summary id="mounttitle">Horse actions</summary><div id="mountbuttons"></div></details>
+    </div>
+    <div class="tab" id="tab-find" hidden>
+      <form id="search" class="tools"><input id="q" placeholder="Room, person or item"><button>Find</button></form>
+      <label class="field"><input type="checkbox" id="shopsonly"> Shops and traders only</label>
+      <select id="category" aria-label="Find places of one kind"><option value="">Find places: jobs, food, banks...</option></select>
+      <div id="results"></div>
+    </div>
+    <div class="tab" id="tab-room" hidden>
+      <pre id="ascii"></pre>
+      <p id="written"></p>
+    </div>
+    </div>
+  </aside>
+</main>
+<dialog id="setup" aria-labelledby="setuptitle">
+  <div class="dialoghead"><h3 id="setuptitle">Setup</h3><button type="button" id="closesetup" title="Close without saving">✕</button></div>
+  <div class="dialogbody">
+      <button id="keysfromsetup" type="button" title="Closes Setup without saving what you changed here">Aliases and buttons page…</button>
+      <label class="field">Ring travel command <input id="ringcmd"></label>
+      <p>Your command buttons, one per line as <code>Label = command</code>. Put <code>{x}</code> where you want to type something yourself before it is sent.</p>
+      <textarea id="buttonlist" rows="12"></textarea>
+      <p>Attack buttons for the guild picked above the command box. <code>{t}</code> is the target.</p>
+      <textarea id="attacklist" rows="14"></textarea>
+      <p>Other spell buttons. <code>{s}</code> is who, <code>{x}</code> is the item box.</p>
+      <textarea id="utilitylist" rows="9"></textarea>
+      <p>Companion buttons. <code>{c}</code> is your companion, <code>{x}</code> is its item box.</p>
+      <textarea id="companionlist" rows="8"></textarea>
+      <label class="field"><input type="checkbox" id="numpadon"> Numpad keys send commands</label>
+      <p>One per line as <code>key = command</code>. Keys are <code>0</code> to <code>9</code>, <code>/ * - +</code> and <code>.</code></p>
+      <textarea id="numpad" rows="8"></textarea>
+      <p>Taxi buttons. <code>{p}</code> is the passenger, <code>{r}</code> is the ring.</p>
+      <textarea id="taxilist" rows="7"></textarea>
+      <p>Commands that list your components, one per line</p>
+      <textarea id="checkcmds" rows="3"></textarea>
+      <label class="field">Recover command <input id="recover"></label>
+      <p>Extra alert phrases, one per line. Paste the game's exact words.</p>
+      <textarea id="phrases" rows="4"></textarea>
+      <label class="field"><input type="checkbox" id="mushlook"> Text window as in MUSHclient: Fixedsys and its colours</label>
+      <label class="field"><input type="checkbox" id="sound"> Alert sound</label>
+      <label class="field">Ask before using a ring in <select id="ringwarn"><option value="very good">very good</option><option value="good">good</option><option value="fairly good">fairly good</option><option value="decent">decent</option><option value="off">never ask</option></select> condition or worse</label>
+      <label class="field"><input type="checkbox" id="tellalert"> Alert me to tells</label>
+      <label class="field"><input type="checkbox" id="logging"> Save a daily log in the logs folder</label>
+      <label class="field">Warn when health is below <input id="hpwarn" type="number" min="0" max="99"> % (0 is off)</label>
+  </div>
+  <div class="dialogfoot"><small id="appversion"></small><button type="button" id="cancelsetup">Cancel</button><button type="button" id="savesetup">Save</button></div>
+</dialog>
+<dialog id="keys" aria-labelledby="keystitle">
+  <div class="dialoghead"><h3 id="keystitle">Aliases and buttons</h3><button type="button" id="closekeys" title="Close without saving">✕</button></div>
+  <div class="keysbody">
+    <section class="keysaliases">
+      <h4>Your aliases</h4>
+      <div class="tools">
+        <button id="readaliases" type="button" title="Sends &quot;alias&quot; and reads what the game answers">Read my aliases</button>
+        <input id="aliasfilter" type="search" placeholder="Find an alias">
+      </div>
+      <p id="aliasnote"></p>
+      <div id="aliaslist"></div>
+      <details id="aliaspastebox"><summary>Or paste a list</summary>
+        <textarea id="aliaspaste" rows="5" spellcheck="false" placeholder="Paste what the alias command printed"></textarea>
+        <button id="aliasread" type="button">Read it</button>
+      </details>
+    </section>
+    <section class="keysrows">
+      <p class="hint">Drag an alias onto a row, or drag buttons to reorder them or move them between rows. Click a button to rename or remove it.</p>
+      <div id="keyzones"></div>
+      <div id="keyedit" hidden>
+        <label>Name <input id="keylabel" maxlength="40"></label>
+        <label>Sends <input id="keycmd" maxlength="300"></label>
+        <div id="keyicons" role="group" aria-label="Drawing for this button"></div>
+        <div class="tools">
+          <button type="button" id="keyleft" title="Move earlier">◀</button>
+          <button type="button" id="keyright" title="Move later">▶</button>
+          <select id="keymove" aria-label="Move to another row"></select>
+          <button type="button" id="keyremove" class="danger">Remove</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="dialogfoot"><button type="button" id="cancelkeys">Cancel</button><button type="button" id="savekeys">Save</button></div>
+</dialog>
+<script src="/art.js"></script>
+<script src="/figures.js"></script>
+<script src="/scenery.js"></script>
+<script src="/avatar.js"></script>
+<script src="/icons.js"></script>
+<script src="/scene.js"></script>
+<script src="/warp.js"></script>
+<script src="/mapstyle.js"></script>
+<script src="/farlands.js"></script>
+<script src="/worldart.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

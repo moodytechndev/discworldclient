@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Great A'Tuin carrying four elephants and the Disc: original drawing for this client. -->
+  <rect width="64" height="64" rx="12" fill="#0d1030"/>
+  <g fill="#fff">
+    <circle cx="8" cy="10" r="1"/><circle cx="55" cy="7" r="1.2"/><circle cx="59" cy="33" r=".8"/><circle cx="6" cy="34" r=".8"/><circle cx="50" cy="58" r="1"/><circle cx="12" cy="57" r=".8"/>
+  </g>
+  <!-- flippers and head -->
+  <g fill="#5f9a5a">
+    <ellipse cx="12" cy="49" rx="9" ry="3.6" transform="rotate(28 12 49)"/>
+    <ellipse cx="44" cy="54" rx="8" ry="3.4" transform="rotate(32 44 54)"/>
+    <ellipse cx="24" cy="54" rx="7" ry="3.2" transform="rotate(-30 24 54)"/>
+    <ellipse cx="53" cy="44" rx="8" ry="6"/>
+  </g>
+  <circle cx="56" cy="42" r="1.6" fill="#111"/>
+  <!-- shell -->
+  <path d="M7 45 Q10 33 30 33 Q50 33 51 45 Q42 53 29 53 Q15 53 7 45Z" fill="#3f6b46" stroke="#9ac48a" stroke-width="1.5"/>
+  <path d="M18 34 L15 49 M30 33 L30 53 M42 35 L45 49 M10 42 Q30 46 50 42" fill="none" stroke="#9ac48a" stroke-width="1"/>
+  <!-- four elephants -->
+  <g fill="#aab0bd">
+    <g id="e"><ellipse cx="14" cy="28" rx="4.6" ry="3.8"/><path d="M11 30h2v5h-2zM15.5 30h2v5h-2z"/><path d="M10 27q-3 1-2 6" fill="none" stroke="#aab0bd" stroke-width="1.6"/></g>
+    <use href="#e" x="11"/>
+    <use href="#e" x="22"/>
+    <use href="#e" x="33"/>
+  </g>
+  <!-- the Disc -->
+  <ellipse cx="31" cy="21" rx="27" ry="7" fill="#2f6fb0"/>
+  <path d="M4 21 Q6 28 31 28 Q56 28 58 21 Q52 25 31 25 Q10 25 4 21Z" fill="#cfeaff"/>
+  <path d="M14 19q6-4 13-2t3 5q-9 2-16-3zM36 18q8-3 14 2-4 4-12 2z" fill="#6fae52"/>
+  <path d="M29 20 L31 7 L33 20Z" fill="#c9c2b4"/>
+  <circle cx="44" cy="10" r="3.2" fill="#ffd45a"/>
+</svg>
