@@ -18,6 +18,9 @@ Log out of MUSHclient first if it is using the same character.
   on" picker; Guardian, Light, Snack and Attune use the item box. Edit them
   under Setup. Cover, Light and Nimbus turn red or green like the
   attacks; the item names they look for have not been checked in the game.
+- **Mail:** in a post office a **Mail** button appears. It opens a window over the
+  game's mailer to read, reply, write and delete letters. Letters you delete go
+  when you close the window.
 - **Places** carry Quow's own colour square and icon (shops, food, banks,
   jobs, player shops and so on). **Key** shows what they mean. Hover for the
   kind, click for what is sold and who is there. Under Find, pick a kind of

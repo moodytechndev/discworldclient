@@ -16,6 +16,7 @@
   <div class="bar gp"><i></i><b>GP</b></div>
   <div class="bar burden"><i></i><b>Burden</b></div>
   <button id="xpgraph" hidden><canvas></canvas></button>
+  <button id="openmail" title="Read and send mail" hidden>✉ Mail</button>
   <button id="openkeys" title="Import your aliases and arrange your buttons">Buttons</button>
   <button id="opensetup">Setup</button>
 </header>
@@ -206,7 +207,23 @@
       <label class="field">Warn when health is below <input id="hpwarn" type="number" min="0" max="99"> % (0 is off)</label>
       <p><small>Maps by Airk and Kefka, with map data and updates by Quow (quow.co.uk).</small></p>
   </div>
-  <div class="dialogfoot"><small id="appversion"></small><button type="button" id="cancelsetup">Cancel</button><button type="button" id="savesetup">Save</button></div>
+  <div class="dialogfoot"><small id="appversion"></small><button type="button" id="shownews">What's new</button><button type="button" id="cancelsetup">Cancel</button><button type="button" id="savesetup">Save</button></div>
+</dialog>
+<dialog id="news" aria-labelledby="newstitle">
+  <div class="dialoghead"><h3 id="newstitle">What's new</h3></div>
+  <div id="newslist" class="dialogbody"></div>
+  <div class="dialogfoot"><button type="button" id="closenews">Got it</button></div>
+</dialog>
+<dialog id="mail" aria-labelledby="mailtitle">
+  <div class="dialoghead"><svg class="mailmark" viewBox="0 0 34 26" aria-hidden="true"><rect x="1" y="3" width="32" height="20" rx="2" fill="#f6eccd" stroke="#2a1409" stroke-width="1.5"/><path d="M2 4l15 11L32 4" fill="none" stroke="#8a6a3a" stroke-width="1.5"/><circle cx="17" cy="15" r="5" fill="#a3200f" stroke="#6d1006"/><circle cx="17" cy="15" r="2" fill="none" stroke="#e2806a"/></svg><h3 id="mailtitle">Post Office</h3><button type="button" id="mailnew">New letter</button><button type="button" id="mailclose" title="Close">✕</button></div>
+  <p id="mailstatus" role="status"></p>
+  <div id="mailinbox"><div id="maillist"></div><div id="mailpane"></div></div>
+  <form id="mailform" hidden autocomplete="off">
+    <label class="field">To <input id="mailto" maxlength="200" placeholder="Name, or several names"></label>
+    <label class="field">Subject <input id="mailsubject" maxlength="70"></label>
+    <textarea id="mailtext" maxlength="8000" aria-label="Letter" placeholder="Write your letter here"></textarea>
+    <div class="dialogfoot"><button type="button" id="mailback">Back</button><button type="submit" id="mailsend">Send letter</button></div>
+  </form>
 </dialog>
 <dialog id="keys" aria-labelledby="keystitle">
   <div class="dialoghead"><h3 id="keystitle">Aliases and buttons</h3><button type="button" id="closekeys" title="Close without saving">✕</button></div>

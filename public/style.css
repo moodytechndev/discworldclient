@@ -178,6 +178,60 @@ body.solo #cpopout { display:none; }
 .dialogbody { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
 .dialogbody > * { flex-shrink: 0; }
 .dialogbody p { margin: 6px 0 0; }
+#openmail { border-color:#d6b34a; }
+#news { width:min(520px, 94vw); max-height:88vh; padding:0; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+#news[open] { display:flex; flex-direction:column; }
+#news::backdrop { background:rgba(0,0,0,.6); }
+#newslist h4 { margin:6px 0 0; } #newslist ul { margin:4px 0; padding-left:18px; } #newslist li { margin:4px 0; line-height:1.4; }
+/* The mail window: a post office counter, envelopes in the rack and the letter on ruled paper. */
+#mail { --text:#2b2012; --dim:#755f40; --line:rgba(109,74,36,.4); --accent:#8a2f1a; --brass:#e8c46a;
+  width:min(860px, 94vw); height:min(620px, 88vh); padding:0 10px 10px; color:var(--text); border:2px solid #2a1409; border-radius:12px;
+  background:#5a2f1c repeating-linear-gradient(91deg, rgba(0,0,0,.18) 0 2px, transparent 2px 9px, rgba(255,220,170,.06) 9px 11px, transparent 11px 23px);
+  box-shadow:inset 0 0 0 2px rgba(232,196,106,.55), inset 0 0 26px rgba(0,0,0,.5), 0 18px 50px rgba(0,0,0,.65); }
+#mail[open] { display:flex; flex-direction:column; }
+#mail::backdrop { background:rgba(10,6,2,.66); }
+#mail .dialoghead { padding:10px 4px 9px; border:0; }
+#mail .dialoghead h3 { color:var(--brass); font:700 21px "Ink Free", "Segoe Print", cursive; letter-spacing:2px; text-shadow:0 2px 0 rgba(0,0,0,.6); }
+.mailmark { width:34px; height:26px; flex:none; }
+#mail button { font-family:"Ink Free", "Segoe Print", cursive; font-weight:700; color:var(--text); background:#e3d0a2; border:1px solid rgba(109,74,36,.65); box-shadow:none; }
+#mail button:hover:not(:disabled) { border-color:var(--accent); box-shadow:0 0 0 2px rgba(138,47,26,.3); }
+#mail button:disabled { opacity:.6; }
+#mail .dialoghead button { color:var(--brass); background:rgba(0,0,0,.3); border-color:rgba(232,196,106,.6); }
+#mailstatus { margin:0 0 6px; padding:4px 12px; border-radius:4px; background:#e8d8b0; color:var(--dim); font:700 13px "Ink Free", "Segoe Print", cursive; }
+#mailstatus:empty { display:none; } #mailstatus.danger { color:#a81f10; }
+#mailinbox { flex:1; min-height:0; display:grid; grid-template-columns:minmax(170px, 2fr) 3fr; gap:10px; }
+#mailinbox[hidden], #mailform[hidden] { display:none; }
+#maillist { overflow:auto; padding:8px; border-radius:6px; background:#3a1d0f; box-shadow:inset 0 3px 12px rgba(0,0,0,.65); scrollbar-color:#8a6a3a transparent; }
+/* Each letter in the rack is an envelope, its flap drawn from the two top corners. */
+#mail #maillist button { position:relative; display:block; width:100%; margin:0 0 8px; padding:9px 34px 8px 10px; text-align:left; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; border-radius:3px;
+  background:linear-gradient(to top right, transparent 49.4%, rgba(109,74,36,.28) 50%, transparent 50.8%) left top / 50% 62% no-repeat,
+    linear-gradient(to top left, transparent 49.4%, rgba(109,74,36,.28) 50%, transparent 50.8%) right top / 50% 62% no-repeat, #e6d5aa; }
+#maillist button b { display:block; font-weight:700; font-size:14px; } #maillist button span { font:12px "Segoe UI", sans-serif; color:var(--dim); }
+#mail #maillist button.unread { background-color:#fbf1d2; }
+#maillist button.unread b, #maillist button.unread span { color:#3d1408; font-weight:700; }
+/* A wax seal marks what you have not opened. */
+#maillist button.unread::after { content:""; position:absolute; right:8px; top:50%; width:19px; height:19px; margin-top:-10px; border-radius:50%;
+  background:radial-gradient(circle at 36% 32%, #e2604a, #a3200f 55%, #6d1006); box-shadow:0 0 0 2px rgba(163,32,15,.55), 0 2px 4px rgba(0,0,0,.45); }
+#mail #maillist button.deleted { text-decoration:line-through; opacity:.5; }
+#mail #maillist button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--brass); }
+#mailpane, #mailform { border-radius:4px; background:#f6eccd radial-gradient(ellipse at center, transparent 62%, rgba(120,82,30,.22)); box-shadow:inset 0 0 28px rgba(120,82,30,.28), 0 3px 10px rgba(0,0,0,.45); scrollbar-color:#8a6a3a transparent; }
+#mailpane { position:relative; display:flex; flex-direction:column; gap:6px; min-height:0; overflow:auto; padding:14px 18px; }
+#mailpane p { margin:auto; color:var(--dim); font:700 15px "Ink Free", "Segoe Print", cursive; }
+#mailpane h4 { margin:0; padding-right:78px; font:700 19px "Ink Free", "Segoe Print", cursive; color:var(--accent); }
+#mailpane small { padding-right:78px; color:var(--dim); border-bottom:2px double var(--line); padding-bottom:8px; }
+.postmark { position:absolute; top:10px; right:14px; width:62px; height:62px; display:grid; place-content:center; text-align:center; border:2px solid #7a3b26; border-radius:50%; outline:1px dashed #7a3b26; outline-offset:3px;
+  color:#7a3b26; font:700 9px/1.35 "Segoe UI", sans-serif; letter-spacing:1px; opacity:.45; transform:rotate(-14deg); pointer-events:none; }
+#mailpane pre, #mailtext { line-height:21px; font-family:"Courier New", Consolas, monospace; font-size:13px; font-weight:600; color:var(--text);
+  background:repeating-linear-gradient(transparent 0 20px, rgba(109,74,36,.2) 20px 21px) local; }
+#mailpane pre { flex:1 0 auto; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+#mailpane div.acts { display:flex; gap:8px; justify-content:flex-end; padding-top:8px; }
+#mailform { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; padding:14px 18px 0; }
+#mailform .field { display:flex; align-items:center; gap:8px; font:700 15px "Ink Free", "Segoe Print", cursive; }
+#mailform .field input { flex:1; color:var(--text); background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; font:700 14px "Courier New", monospace; }
+#mailform .field input:focus, #mailtext:focus { outline:0; border-color:var(--accent); }
+#mailtext { flex:1; min-height:80px; resize:none; padding:0 4px; border:1px solid transparent; border-radius:2px; }
+#mailform .dialogfoot { padding:8px 0; border-top:2px double var(--line); }
+#mail #mailsend { color:#ffe9b0; background:radial-gradient(circle at 30% 25%, #b8361f, #7d1a0b); border-color:#5c1006; padding-left:16px; padding-right:16px; }
 button.tile { font:inherit; font-size:10px; line-height:1.15; color:inherit; cursor:pointer; justify-content:flex-start; }
 button.tile.picked { outline:2px solid var(--accent); }
 .menu { position:fixed; z-index:50; display:flex; flex-direction:column; min-width:150px; max-width:280px; max-height:70vh; overflow-y:auto; padding:4px; background:#232734; border:1px solid var(--accent); border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.6); }

@@ -40,6 +40,7 @@ function connectLocal() {
     else if (m.t === 'route') showRoute(m);
     else if (m.t === 'search') showResults(m);
     else if (m.t === 'alert') showAlert(m.alert);
+    else if (m.t === 'mail') showMail(m.view);
     else if (m.t === 'ringwarn') showAlert({ kind: 'ring', title: 'Worn ring', text: `The ${m.name} ring is in ${m.cond} condition.`, item: null, name: m.name });
   };
   socket.onclose = () => {
@@ -91,6 +92,11 @@ function hello(m) {
   if (m.problem) write('\x1b[31m' + m.problem + '\x1b[0m\n');
   apply(m.state);
   drawUser();
+  if (m.mail) showMail(m.mail);
+  notes = m.notes || [];
+  if (m.news?.length && !solo && !$('#news').open) showNews(m.news);
+  // If the mailer is still open with no window on it, bring the window back so you can get out.
+  if (m.mail?.open && !m.mail.busy && !$('#mail').open && !solo) $('#mail').showModal();
   if (!view.data && maps.length && !solo) loadMap(0);
 }
 
@@ -114,6 +120,7 @@ function apply(change) {
   if ('room' in change) {
     if (state.room?.id !== apply.room) { apply.room = state.room?.id; movedAt = Date.now(); nearby = []; }
     Scene.setRoom(state.room); room();
+    $('#openmail').hidden = !state.room?.post;
   }
   if ('written' in change) writtenAt = Date.now();
   // The room and its written map arrive one after the other, in either order.
@@ -565,20 +572,121 @@ function render(data, frag) {
   }
 }
 
+// ---------------- what's new ----------------
+let notes = [];
+function showNews(list) {
+  $('#newslist').replaceChildren(...list.flatMap((n) => [
+    el('h4', { textContent: 'Version ' + n.version }),
+    el('ul', {}, ...n.notes.map((text) => el('li', { textContent: text }))),
+  ]));
+  $('#news').showModal();
+}
+$('#shownews').onclick = () => showNews(notes);
+$('#closenews').onclick = () => $('#news').close();
+// However it is closed, it has been seen.
+$('#news').addEventListener('close', () => send({ t: 'seennews' }));
+
+// ---------------- mail ----------------
+// The window over the post office mailer. A letter you are writing is kept until it is sent.
+let mailView = { open: false, busy: false, list: [], message: null, error: '', sent: 0 };
+let writing = false, sentSeen = null;
+
+function showMail(next) {
+  if (sentSeen !== null && next.sent > sentSeen) {
+    writing = false;
+    $('#mailform').reset();
+    mailView = { ...next, note: 'Letter sent.' };
+  } else mailView = next;
+  sentSeen = next.sent;
+  drawMail();
+}
+
+function drawMail() {
+  const v = mailView, doomed = v.list.filter((m) => m.deleted).length;
+  $('#mailinbox').hidden = writing;
+  $('#mailform').hidden = !writing;
+  $('#mailnew').hidden = writing;
+  $('#mailsend').disabled = v.busy;
+  $('#mailstatus').textContent = v.error || (v.busy ? 'Working at the counter...' : v.note
+    || (doomed ? `${doomed} marked for deletion, deleted when you close this window.` : v.open ? (v.list.length ? '' : 'Your inbox is empty.') : ''));
+  $('#mailstatus').classList.toggle('danger', !!v.error);
+  $('#maillist').replaceChildren(...[...v.list].reverse().map((m) => {
+    const item = el('button', { type: 'button', disabled: v.busy, className: (m.unread ? 'unread ' : '') + (m.deleted ? 'deleted ' : '') + (v.message?.n === m.n ? 'on' : '') },
+      el('b', { textContent: m.from }), el('span', { textContent: m.subject || '(no subject)' }));
+    item.onclick = () => { writing = false; send({ t: 'mail', do: 'read', n: m.n }); };
+    return item;
+  }));
+  const letter = v.message, entry = letter && v.list.find((m) => m.n === letter.n);
+  if (!entry) return $('#mailpane').replaceChildren(el('p', { textContent: v.list.length ? 'Choose a letter to read it.' : '' }));
+  const reply = el('button', { type: 'button', textContent: 'Reply', disabled: v.busy });
+  reply.onclick = () => {
+    const subject = letter.subject || entry.subject;
+    compose((letter.from || entry.from).split(/[ <@,]/)[0], /^re:/i.test(subject) ? subject : 'Re: ' + subject);
+  };
+  const remove = el('button', { type: 'button', textContent: entry.deleted ? 'Keep it after all' : 'Delete', disabled: v.busy });
+  remove.onclick = () => send({ t: 'mail', do: 'mark', n: letter.n, deleted: !entry.deleted });
+  const postmark = el('div', { className: 'postmark', textContent: 'DISC POST' });
+  postmark.setAttribute('aria-hidden', 'true');
+  $('#mailpane').replaceChildren(postmark,
+    el('h4', { textContent: letter.subject || entry.subject || '(no subject)' }),
+    el('small', { textContent: [`From ${letter.from || entry.from}`, letter.to && `to ${letter.to}`, letter.cc && `copy to ${letter.cc}`, letter.date].filter(Boolean).join(' · ') }),
+    el('pre', { textContent: letter.body }),
+    el('div', { className: 'acts' }, reply, remove));
+}
+
+function compose(to, subject) {
+  writing = true;
+  mailView = { ...mailView, note: '', error: '' };
+  if (to !== undefined) { $('#mailto').value = to; $('#mailsubject').value = subject; $('#mailtext').value = ''; }
+  drawMail();
+  $(to ? '#mailtext' : '#mailto').focus();
+}
+
+function closeMail() {
+  send({ t: 'mail', do: 'close' });
+  writing = false;
+  mailView = { ...mailView, error: '', note: '' };
+  $('#mail').close();
+}
+
+$('#openmail').onclick = () => {
+  mailView = { ...mailView, error: '', note: '' };
+  $('#mail').showModal();
+  drawMail();
+  send({ t: 'mail', do: 'open' });
+};
+$('#mailclose').onclick = closeMail;
+$('#mail').addEventListener('cancel', (e) => { e.preventDefault(); closeMail(); });
+$('#mailnew').onclick = () => compose();
+$('#mailback').onclick = () => { writing = false; drawMail(); };
+$('#mailform').onsubmit = (e) => {
+  e.preventDefault();
+  mailView = { ...mailView, note: '' };
+  send({ t: 'mail', do: 'send', to: $('#mailto').value, subject: $('#mailsubject').value, body: $('#mailtext').value });
+};
+
 // ---------------- chat ----------------
+// The window stays on the newest message until you scroll up, and a tell always brings it back.
+// Remembered as you scroll, because opening the book or resizing the window moves the bottom
+// out of sight without you having scrolled anywhere.
+let chatFollows = true;
+const chatToEnd = () => { const box = $('#chat'); if (chatFollows) box.scrollTop = box.scrollHeight; };
+$('#chat').addEventListener('scroll', () => { const box = $('#chat'); chatFollows = box.scrollHeight - box.scrollTop - box.clientHeight < 40; });
+new ResizeObserver(chatToEnd).observe($('#chat'));
 function addChat(e) {
   noteAsker(e);
   const box = $('#chat');
-  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   const time = new Date(e.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const row = el('div', { className: e.kind }, el('time', { textContent: time }), e.text);
   row.hidden = !$(`.filters input[value="${e.kind}"]`).checked;
   box.append(row);
   while (box.childNodes.length > 500) box.firstChild.remove();
-  if (atEnd) box.scrollTop = box.scrollHeight;
+  if (e.kind === 'tell' && !row.hidden) chatFollows = true;
+  chatToEnd();
 }
 document.querySelectorAll('.filters input').forEach((box) => box.addEventListener('change', () => {
   document.querySelectorAll('#chat .' + box.value).forEach((r) => { r.hidden = !box.checked; });
+  chatToEnd();
 }));
 
 // ---------------- rings ----------------
@@ -1972,7 +2080,7 @@ const NUMPAD = { Divide: '/', Multiply: '*', Subtract: '-', Add: '+', Decimal: '
 addEventListener('keydown', (e) => {
   if (!user?.numpadOn || !e.code.startsWith('Numpad') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
   // Not while typing a password, changing Setup or filling in a number.
-  if (state.secret || $('#setup').open || $('#keys').open || e.target.type === 'number' || e.target.type === 'password' || e.target.closest?.('.moneytool')) return;
+  if (state.secret || $('#setup').open || $('#keys').open || $('#mail').open || $('#news').open || e.target.type === 'number' || e.target.type === 'password' || e.target.closest?.('.moneytool')) return;
   const rest = e.code.slice(6), key = NUMPAD[rest] || rest;
   const found = user.numpad.find((b) => b.label === key);
   if (!found) return;
@@ -2180,7 +2288,7 @@ $('#bookcover').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e
 // A bookmark on the shut book opens it there. Only your own click, not one the program makes.
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', (e) => { if (e.isTrusted && bookShut) openBook(); });
 // Escape shuts the large book, unless a menu or Setup is what it is meant for.
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && bookWide() && !menu && !$('#setup').open && !$('#keys').open) placeBook(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && bookWide() && !menu && !$('#setup').open && !$('#keys').open && !$('#mail').open && !$('#news').open) placeBook(); }, true);
 book.classList.toggle('shut', bookShut);
 document.body.classList.toggle('bookshut', bookShut);
 bookTitle();

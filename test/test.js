@@ -191,6 +191,68 @@ const assert = require('assert');
   assert(!user.others.Dejones);
 }
 
+// The mail window works the mailer: list, read over several pages, delete, send and leave.
+const mailDone = (async () => {
+  const { Mail, isPostOffice, wrap } = require('../lib/mail');
+  const { fakeMailer } = require('./fakemail');
+  const long = Array.from({ length: 45 }, (_, i) => 'line ' + (i + 1)).join('\n');
+  const letters = Array.from({ length: 4 }, (_, i) => ({ from: 'brannoc', subject: 'Letter ' + (i + 1), body: i === 2 ? long : 'Hello.', unread: i > 1 }));
+  let mail;
+  // Answers come back a moment later, as they would from the game.
+  const game = fakeMailer((text) => setImmediate(() => mail.feed(text)), letters, { rows: 2 });
+  mail = new Mail((line) => { game.input(line); return true; }, () => {}, 60000);
+  await mail.open();
+  assert.deepStrictEqual(mail.list.map((m) => [m.n, m.from, m.subject, m.unread]), [[1, 'brannoc', 'Letter 1', false], [2, 'brannoc', 'Letter 2', false], [3, 'brannoc', 'Letter 3', true], [4, 'brannoc', 'Letter 4', true]]);
+  assert(game.log.includes('h all'), 'all of a long inbox is listed');
+  assert(mail.active);
+  await mail.read(3);
+  assert.strictEqual(mail.message.subject, 'Letter 3');
+  assert.strictEqual(mail.message.from, 'brannoc');
+  assert.strictEqual(mail.message.body, long, 'every page of a long letter, without the page markers');
+  await mail.mark(1, true);
+  assert(mail.list[0].deleted);
+  await mail.write({ to: 'pellew', subject: 'Hi', body: 'First line\n\n**\nbye' });
+  assert.strictEqual(mail.error, '');
+  assert.deepStrictEqual(game.sent[0], { to: 'pellew', subject: 'Hi', body: 'First line\n\n **\nbye' });
+  await mail.write({ to: 'nobody', subject: 'Hi', body: 'x' });
+  assert(/nobody/.test(mail.error), mail.error);
+  assert.strictEqual(game.sent.length, 1);
+  assert(mail.inMenu, 'a mistyped name leaves you at the list');
+  // Having lost track of the mailer, opening it again still works.
+  mail.inMenu = false;
+  await mail.open();
+  assert.strictEqual(mail.list.length, 4);
+  await mail.close();
+  assert(!game.inside && !mail.active);
+  assert.deepStrictEqual(letters.map((l) => l.subject), ['Letter 2', 'Letter 3', 'Letter 4'], 'only the marked letter is deleted');
+  // Sending without opening the inbox leaves the mailer again by itself.
+  await mail.write({ to: 'pellew', subject: 'Again', body: 'x' });
+  assert.strictEqual(mail.error, '');
+  assert(!game.inside && !mail.active && game.sent.length === 2);
+  // Where there is no mailer it says so and lets go.
+  const away = new Mail((line) => { setImmediate(() => away.feed('What?\n> ')); return true; }, () => {}, 100);
+  await away.open();
+  assert(/post office/.test(away.error) && !away.active);
+  assert(wrap('x '.repeat(100)).every((l) => l.length <= 78));
+  assert(isPostOffice(null, 'a', 'Djelibeybi Post Office'));
+  assert(!isPostOffice(null, 'a', 'northwest corner of the Post Office roof'));
+  const hall = { exits: new Map([['a', [['b']]], ['b', [['c']]]]), rooms: new Map([['b', { name: 'grand hall' }], ['c', { name: 'Ankh Post Office' }]]) };
+  assert(isPostOffice(hall, 'a', 'southeast corner of the grand hall'));
+  assert(!isPostOffice({ exits: new Map(), rooms: new Map() }, 'a', 'grand hall'));
+})();
+mailDone.catch((e) => { console.error(e); process.exit(1); });
+
+// "What's new" shows each version's changes once, and every release has to say what changed.
+{
+  const { since, upTo } = require('../lib/whatsnew');
+  const now = require('../package.json').version;
+  assert.strictEqual(upTo(now)[0].version, now, 'lib/whatsnew.js needs notes for ' + now);
+  assert.deepStrictEqual(since('', '1.1.5').map((n) => n.version), ['1.1.5']);
+  assert.deepStrictEqual(since('1.1.3', '1.1.5').map((n) => n.version), ['1.1.5', '1.1.4']);
+  assert.deepStrictEqual(since('1.1.5', '1.1.5'), []);
+  assert.deepStrictEqual(since('1.1.10', '1.1.5'), []);
+}
+
 // Only the files the client reads come out of a downloaded pack, and none can land outside its folder.
 {
   const zlib = require('zlib');
@@ -792,6 +854,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     assert(refused, 'foreign origin was accepted');
     ws.close();
+    await mailDone;
     console.log('ALL TESTS PASSED (' + target.steps + '-move walk to ' + target.where + ')');
   } finally {
     app.kill();

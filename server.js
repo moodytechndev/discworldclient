@@ -10,6 +10,9 @@ const { WorldMap } = require('./lib/map');
 const text = require('./lib/text');
 const alerts = require('./lib/alerts');
 const { Scene, ungutter } = require('./lib/room');
+const { Mail, isPostOffice } = require('./lib/mail');
+const whatsnew = require('./lib/whatsnew');
+const VERSION = require('./package.json').version;
 const { Group } = require('./lib/group');
 const { Mxp } = require('./lib/mxp');
 const { Skills, Tidy, isRow: isSkillsRow, update: updateSkills } = require('./lib/skills');
@@ -71,6 +74,8 @@ const user = {
   // These are for the window, whoever is playing.
   hpWarn: 30, tellAlert: true, logging: true, ringWarn: 'very good', alertSound: true, alertPhrases: [],
   ...ownDefaults(), pickGuild: !fs.existsSync(userFile),
+  // A first install has nothing to catch up on; an update shows what changed, once.
+  seenVersion: fs.existsSync(userFile) ? '' : VERSION,
   ...readJSON(userFile, {}),
 };
 
@@ -255,6 +260,8 @@ const mud = new Telnet();
 mud.useMxp = user.mxp !== false;
 
 const broadcast = (msg) => { for (const c of clients) c.send(msg); };
+// The mail window's end of the mailer.
+const mail = new Mail((line) => mud.send(line), () => broadcast({ t: 'mail', view: mail.view() }));
 
 function output(chunk) {
   scrollback.push(chunk);
@@ -315,6 +322,13 @@ const skills = new Skills((rows) => { user.skills = updateSkills(user.skills, ro
 let skillsTimer = null;
 
 function handleLine(line) {
+  // Wherever the mailer opens is a post office, whatever the room is called.
+  if (/Discworld mailer system version/.test(line) && state.room?.id && !state.room.post) {
+    user.postOffices = [...(user.postOffices || []), state.room.id].slice(-100);
+    saveUser();
+    state.room = { ...state.room, post: true };
+    broadcast({ t: 'state', state: { room: state.room } });
+  }
   const kind = text.chatKind(line);
   if (kind) {
     const entry = { kind, text: line.replace(/^> /, ''), time: Date.now() };
@@ -402,6 +416,10 @@ mud.on('text', (raw) => {
   // Nothing may follow the last row of a list being set out again.
   if (tidy.active || tidy.rest) tidyTimer = setTimeout(() => output(tidy.end()), 400);
   logger.text(chunk);
+  // A letter being read is someone's writing, not things happening in the game.
+  const reading = mail.reading;
+  mail.feed(text.strip(chunk));
+  if (reading || mail.reading) { partial = ''; return; }
   partial += chunk;
   const lines = partial.split('\n');
   partial = lines.pop().slice(-4000);
@@ -446,7 +464,8 @@ mud.on('gmcp', (msg) => {
   else if (name === 'room.info') {
     if (data.identifier !== state.room?.id && scene.moved()) showScene();
     const here = world && data.identifier ? world.locate(data) : { id: data.identifier, map: null, name: data.name };
-    change.room = { ...here, name: data.name || here.name, exits: world ? world.exitsFrom(data.identifier) : [], ...(world ? world.surroundings(data.identifier) : {}) };
+    const post = isPostOffice(world, data.identifier, data.name || here.name) || !!user.postOffices?.includes(data.identifier);
+    change.room = { ...here, post, name: data.name || here.name, exits: world ? world.exitsFrom(data.identifier) : [], ...(world ? world.surroundings(data.identifier) : {}) };
   } else if (name === 'room.map') change.ascii = text.strip(String(data)).replace(/\x1b?MXP<.*?>/g, '');
   else if (name === 'room.writtenmap') change.written = text.strip(String(data));
   else return;
@@ -456,6 +475,7 @@ mud.on('gmcp', (msg) => {
 
 // ---- requests from the window ----
 function command(line) {
+  if (mail.active) { note('Close the mail window first: the mailer would take that as one of its own commands.'); return false; }
   if (!mud.send(line)) { note('Not connected.'); return false; }
   logger.command(line, state.secret);
   return true;
@@ -480,6 +500,15 @@ const str = (v, max = 400) => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, 
 
 function handle(client, msg) {
   switch (msg.t) {
+    case 'mail':
+      if (msg.do === 'close') mail.close();
+      else if (!mud.connected || state.secret) client.send({ t: 'mail', view: { ...mail.view(), error: 'Log in to the game first.' } });
+      else if (msg.do === 'open') mail.open();
+      else if (msg.do === 'read') mail.read(Number(msg.n));
+      else if (msg.do === 'mark') mail.mark(Number(msg.n), !!msg.deleted);
+      else if (msg.do === 'send') mail.write({ to: str(msg.to, 200), subject: str(msg.subject, 70), body: String(msg.body ?? '').slice(0, 8000) });
+      break;
+    case 'seennews': user.seenVersion = VERSION; saveUser(); break;
     case 'connect': mud.connect(config.host, config.port); break;
     case 'disconnect': mud.close(); break;
     case 'input': {
@@ -631,11 +660,14 @@ server.on('upgrade', (req, socket) => {
   client.onmessage = (m) => handle(client, m);
   client.onclose = () => {
     clients.delete(client);
+    // Do not leave the character sitting in the mailer with no window to get out from.
+    if (!clients.size && mail.active) mail.close();
     // Closing the window ends the session, after a grace period for reloads.
     if (!clients.size && !process.env.DWC_STAY) idleTimer = setTimeout(() => { mud.close(); process.exit(0); }, 60000);
   };
   client.send({
-    t: 'hello', categories: CATEGORIES, state, user: userView(), chat, scrollback: scrollback.join(''), problem: mapProblem,
+    t: 'hello', categories: CATEGORIES, state, user: userView(), mail: mail.view(), chat,
+    news: whatsnew.since(user.seenVersion, VERSION), notes: whatsnew.upTo(VERSION), scrollback: scrollback.join(''), problem: mapProblem,
     maps: world ? [...world.maps.values()] : [],
   });
 });
