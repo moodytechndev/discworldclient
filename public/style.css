@@ -3,7 +3,7 @@
 html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px "Segoe UI", sans-serif; }
 body { display:flex; flex-direction:column; }
 button, input, select, textarea { font:inherit; color:var(--text); background:#262a36; border:1px solid var(--line); border-radius:5px; padding:4px 9px; }
-button { cursor:pointer; }
+button { cursor:var(--point); }
 button:hover, button.on { border-color:var(--accent); }
 [hidden] { display:none !important; }
 header { display:flex; gap:12px; align-items:center; padding:7px 10px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; }
@@ -22,7 +22,7 @@ section, aside { min-height:0; display:flex; flex-direction:column; background:v
 #details { max-height:24%; overflow:auto; font-size:12px; flex-shrink:0; }
 #details table { width:100%; border-collapse:collapse; } #details td:last-child { text-align:right; color:var(--dim); }
 #mapbox { flex:1; min-height:0; position:relative; overflow:hidden; border-radius:5px; background:#000; }
-#map { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+#map { position:absolute; inset:0; width:100%; height:100%; cursor:var(--cross); }
 #scenebox { flex:0 1 45%; min-height:170px; position:relative; border-radius:5px; overflow:hidden; }
 #scene { position:absolute; inset:0; width:100%; height:100%; }
 #thing { align-items:center; }
@@ -40,7 +40,7 @@ section, aside { min-height:0; display:flex; flex-direction:column; background:v
 #skills > .skill { padding-left:7px; padding-right:7px; }
 #skills .skill { padding-left:6px; padding-right:6px; }
 #skills details { margin:4px 0; border:1px solid var(--line); border-radius:5px; }
-#skills summary { display:flex; align-items:center; cursor:pointer; list-style:none; padding:3px 0 3px 5px; background:rgba(128,100,60,.16); font-weight:700; }
+#skills summary { display:flex; align-items:center; cursor:var(--point); list-style:none; padding:3px 0 3px 5px; background:rgba(128,100,60,.16); font-weight:700; }
 #skills summary::-webkit-details-marker { display:none; }
 #skills summary::before { content:"▸"; width:13px; text-align:center; font-size:17px; line-height:14px; color:var(--accent); transition:transform .12s; }
 #skills details[open] > summary { border-bottom:1px solid var(--line); }
@@ -48,7 +48,7 @@ section, aside { min-height:0; display:flex; flex-direction:column; background:v
 #skills summary:hover, #skills summary:focus-visible { background:rgba(138,47,26,.2); }
 #skills summary .skill { flex:1; }
 #skills summary .skill span::first-letter { text-transform:uppercase; }
-#output .mxp { cursor:pointer; text-decoration:underline dotted; text-underline-offset:2px; }
+#output .mxp { cursor:var(--point); text-decoration:underline dotted; text-underline-offset:2px; }
 #output .mxp:hover { text-decoration-style:solid; background:rgba(95,208,232,.16); }
 #utilitybar { align-items:flex-start; border-top:1px solid var(--line); padding-top:6px; }
 #utilitybar input { flex:0 0 140px; }
@@ -80,7 +80,7 @@ aside { background:none; border:0; padding:0; gap:8px; }
 #chat div { padding:3px 0; border-bottom:1px solid #2a2e3a; overflow-wrap:anywhere; }
 #chat .tell { color:#8fd3ff; } #chat .group { color:#a6e08a; } #chat .say { color:#d8dbe4; } #chat .talker { color:#e0b3ff; }
 #chat time { color:var(--dim); font-size:11px; margin-right:6px; }
-.row { display:flex; gap:6px; align-items:center; padding:4px 6px; border-radius:4px; cursor:pointer; }
+.row { display:flex; gap:6px; align-items:center; padding:4px 6px; border-radius:4px; cursor:var(--point); }
 .row:hover { background:#2a2f3d; }
 .row .name { flex:1; min-width:0; overflow-wrap:anywhere; }
 .row small { color:var(--dim); }
@@ -114,7 +114,7 @@ body.solo aside { height:auto; }
 }
 #cbuttons, #cstatus, #mountbuttons { display:flex; flex-wrap:wrap; gap:6px; }
 #mountbox { margin-top:8px; }
-#mountbox summary { cursor:pointer; font-weight:600; margin-bottom:6px; }
+#mountbox summary { cursor:var(--point); font-weight:600; margin-bottom:6px; }
 #cstatus h4, #cstatus p { flex-basis:100%; margin:4px 0; }
 body.solo #cpopout { display:none; }
 #portrait { display: block; width: 100%; height: 230px; background: #2a2119; border-radius: 4px; }
@@ -236,7 +236,7 @@ body.solo #cpopout { display:none; }
 #mailtext { flex:1; min-height:80px; resize:none; padding:0 4px; border:1px solid transparent; border-radius:2px; }
 #mailform .dialogfoot { padding:8px 0; border-top:2px double var(--line); }
 #mail #mailsend { color:#ffe9b0; background:radial-gradient(circle at 30% 25%, #b8361f, #7d1a0b); border-color:#5c1006; padding-left:16px; padding-right:16px; }
-button.tile { font:inherit; font-size:10px; line-height:1.15; color:inherit; cursor:pointer; justify-content:flex-start; }
+button.tile { font:inherit; font-size:10px; line-height:1.15; color:inherit; cursor:var(--point); justify-content:flex-start; }
 button.tile.picked { outline:2px solid var(--accent); }
 .menu { position:fixed; z-index:50; display:flex; flex-direction:column; min-width:150px; max-width:280px; max-height:70vh; overflow-y:auto; padding:4px; background:#232734; border:1px solid var(--accent); border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.6); }
 .menu b { padding:3px 8px 5px; font-size:12px; color:var(--accent); border-bottom:1px solid #343949; margin-bottom:3px; }
@@ -276,7 +276,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 #supplies .bag.over, #supplies .tiles.over { border-color:var(--accent); background:rgba(95,208,232,.16); box-shadow:0 0 0 1px var(--accent), 0 0 14px rgba(95,208,232,.45); border-radius:6px; }
 
 .moneytool { margin:6px 0; border:1px solid var(--line); border-radius:6px; padding:4px 7px; }
-.moneytool summary { cursor:pointer; font-size:11px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
+.moneytool summary { cursor:var(--point); font-size:11px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
 .moneytool .tools { margin-top:5px; }
 .moneytool button { padding:2px 8px; font-size:12px; }
 #cointable table { width:100%; border-collapse:collapse; margin-top:5px; font-size:12px; }
@@ -298,7 +298,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 .book td.time { font-size:11px; }
 .book tr.day td { text-align:center; font-weight:700; border-bottom:2px solid rgba(160,50,40,.5); border-left:0; }
 .book tr.count { opacity:.68; font-style:italic; }
-.book button.place { display:block; background:none; border:0; box-shadow:none; padding:0; font:inherit; font-size:11px; color:#2d4f7c; text-align:left; cursor:pointer; }
+.book button.place { display:block; background:none; border:0; box-shadow:none; padding:0; font:inherit; font-size:11px; color:#2d4f7c; text-align:left; cursor:var(--point); }
 .book button.place:hover { text-decoration:underline; box-shadow:none; }
 .book .foot { border-top:3px double #6d4a24; margin-top:6px; padding-top:4px; }
 .book .foot p { margin:2px 0; } .book .foot h4 { margin:4px 0 1px; color:#6d2a18; }
@@ -314,7 +314,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 #players button.friend { color:#7fe0a0; }
 #players button.creator { color:#ffd45a; }
 #players button.playtester { color:#e0a0ff; }
-#players h4 .fold { cursor:pointer; user-select:none; flex:1; }
+#players h4 .fold { cursor:var(--point); user-select:none; flex:1; }
 #players h4 .fold:hover { color:#fff; }
 #players h4 .fold b { margin-left:6px; padding:0 6px; border-radius:8px; background:#2a68d8; color:#fff; text-transform:none; }
 #players button.fresh { background:#2a68d8; border-color:#7fb0ff; color:#fff; }
@@ -349,7 +349,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 #questbar { width:100%; height:9px; appearance:none; border:1px solid var(--line); border-radius:5px; background:#e3d0a2; overflow:hidden; }
 #questbar::-webkit-progress-bar { background:#e3d0a2; } #questbar::-webkit-progress-value { background:linear-gradient(#b4472e, #8a2f1a); }
 #questform input { flex:1; min-width:0; }
-#tab-quests summary { cursor:pointer; }
+#tab-quests summary { cursor:var(--point); }
 #tab-quests > details > summary { font-weight:700; }
 .quest summary { overflow-wrap:anywhere; } .quest summary small { margin-left:6px; }
 .quest summary:hover { background:rgba(138,47,26,.12); }
@@ -374,7 +374,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 #toolbox .tab .book button.place { background:none; border:0; box-shadow:none; color:#2d4f7c; }
 
 /* Shut: the leather cover, with the bookmarks showing. */
-#bookcover { display:none; flex-direction:column; align-items:center; justify-content:center; gap:4px; margin:2px 0; padding:18px 10px; cursor:pointer; text-align:center; color:#f1d58a; border:2px solid rgba(241,213,138,.5); border-radius:6px; }
+#bookcover { display:none; flex-direction:column; align-items:center; justify-content:center; gap:4px; margin:2px 0; padding:18px 10px; cursor:var(--point); text-align:center; color:#f1d58a; border:2px solid rgba(241,213,138,.5); border-radius:6px; }
 #bookcover b { font-size:19px; }
 #bookcover:hover, #bookcover:focus-visible { border-color:#f1d58a; background:rgba(241,213,138,.1); }
 #toolbox.shut { flex:0 0 auto; color:#f1d58a; background:#5a2f1c linear-gradient(135deg, rgba(255,255,255,.1), rgba(0,0,0,.35)); }
@@ -495,4 +495,18 @@ select { color-scheme:dark; }
 select option, select optgroup { background:#171f2e; color:#dbe4f0; }
 #toolbox select { color-scheme:light; }
 #toolbox select option, #toolbox select optgroup { background:#efe2c0; color:#2b2012; }
+/* Rings by region: a heading folds its rings away; while sorting each ring has a list of regions. */
+#rings h4.region { cursor:var(--point); margin-top:8px; border-bottom:1px solid rgba(109,74,36,.5); }
+#rings .ringregion { flex:0 0 96px; width:96px; min-width:0; font:inherit; font-size:11px; padding:1px 2px; }
 
+
+/* Pointers. The plain ones are the computer's own; "wand" on the page swaps in the wizard's set.
+   Drawn here as small pictures, so there are no files to load. */
+:root { --arrow:auto; --point:pointer; --beam:text; --cross:crosshair; }
+body.wand { --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg stroke-linecap='round'%3E%3Cpath d='M9 9L28 28' stroke='%23150d08' stroke-width='7'/%3E%3Cpath d='M9 9L28 28' stroke='%239a6434' stroke-width='4'/%3E%3Cpath d='M10 9.4L27 26.4' stroke='%23d8a060' stroke-width='1'/%3E%3Cpath d='M12 12L15 15M22 22L25 25' stroke='%23ffd45a' stroke-width='4.4' stroke-linecap='butt'/%3E%3C/g%3E%3Cpath d='M7 1 L8.7 5.3 L13 7 L8.7 8.7 L7 13 L5.3 8.7 L1 7 L5.3 5.3 Z' fill='%23ffe58a' stroke='%23150d08' stroke-width='1' stroke-linejoin='round'/%3E%3Ccircle cx='7' cy='7' r='1.4' fill='%23fff'/%3E%3C/svg%3E") 7 7, auto;
+  --point:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg stroke-linecap='round'%3E%3Cpath d='M9 9L28 28' stroke='%23150d08' stroke-width='7'/%3E%3Cpath d='M9 9L28 28' stroke='%239a6434' stroke-width='4'/%3E%3Cpath d='M10 9.4L27 26.4' stroke='%23d8a060' stroke-width='1'/%3E%3Cpath d='M12 12L15 15M22 22L25 25' stroke='%23ffd45a' stroke-width='4.4' stroke-linecap='butt'/%3E%3C/g%3E%3Cpath d='M7 0 L8.7 5.3 L14 7 L8.7 8.7 L7 14 L5.3 8.7 L0 7 L5.3 5.3 Z' fill='%238cffb0' stroke='%23150d08' stroke-width='1' stroke-linejoin='round'/%3E%3Ccircle cx='7' cy='7' r='2' fill='%23e8c8ff'/%3E%3Cg stroke='%23150d08' stroke-width='.8'%3E%3Ccircle cx='17' cy='4' r='2' fill='%238cffb0'/%3E%3Ccircle cx='4' cy='18' r='1.8' fill='%23c884ff'/%3E%3Ccircle cx='20' cy='11' r='1.4' fill='%23ffd45a'/%3E%3C/g%3E%3C/svg%3E") 7 7, pointer;
+  --beam:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M11 6Q16 6 16 9Q16 6 21 6M16 9V23M11 26Q16 26 16 23Q16 26 21 26M13 16H19' stroke='%23150d08' stroke-width='4.5'/%3E%3Cpath d='M11 6Q16 6 16 9Q16 6 21 6M16 9V23M11 26Q16 26 16 23Q16 26 21 26M13 16H19' stroke='%23ffd45a' stroke-width='1.8'/%3E%3C/g%3E%3C/svg%3E") 16 16, text;
+  --cross:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none'%3E%3Ccircle cx='16' cy='16' r='9' stroke='%23150d08' stroke-width='4'/%3E%3Cpath d='M16 3V11M16 21V29M3 16H11M21 16H29' stroke='%23150d08' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='9' stroke='%23ffd45a' stroke-width='2'/%3E%3Cpath d='M16 3V11M16 21V29M3 16H11M21 16H29' stroke='%23ffd45a' stroke-width='2' stroke-linecap='round'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%238cffb0' stroke='%23150d08' stroke-width='.8'/%3E%3C/svg%3E") 16 16, crosshair; }
+body, dialog { cursor:var(--arrow); }
+a[href], select, summary, label:has(input[type=checkbox]), input[type=checkbox], input[type=range] { cursor:var(--point); }
+input:not([type=checkbox]):not([type=range]), textarea, #output { cursor:var(--beam); }

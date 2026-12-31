@@ -61,7 +61,7 @@ function ownDefaults() {
     guild: 'wizard', pickGuild: true, recoverCommand: '',
     attacks: defaultAttacks(), utility: defaultUtility(),
     checkCommands: ['i', 'l knap', 'llunch'], inventory: [], checked: null, containers: {},
-    rings: [], favourites: [], bookmarks: {},
+    rings: [], favourites: [], ringRegions: {}, bookmarks: {},
     buttons: [
       { label: 'Look', cmd: 'look' }, { label: 'Score', cmd: 'score' },
       { label: 'Inventory', cmd: 'i' }, { label: 'Spells', cmd: 'spells' },
@@ -606,6 +606,11 @@ function handle(client, msg) {
     case 'settings':
       if (typeof msg.ringCommand === 'string' && msg.ringCommand.trim()) user.ringCommand = str(msg.ringCommand, 40).trim();
       if (Array.isArray(msg.favourites)) user.favourites = msg.favourites.slice(0, 40).map((f) => str(f, 60));
+      // Where you have filed a ring. Kept by its name, so a new scan leaves it where you put it.
+      if (typeof msg.ringRegion?.name === 'string') {
+        const name = str(msg.ringRegion.name, 60).toLowerCase(), region = str(msg.ringRegion.region, 30).trim();
+        if (region) user.ringRegions[name] = region; else delete user.ringRegions[name];
+      }
       if (Array.isArray(msg.buttons)) user.buttons = msg.buttons.slice(0, 60).map((b) => ({ label: str(b.label, 40), cmd: str(b.cmd, 300) }));
       if (msg.bookmarks && typeof msg.bookmarks === 'object') user.bookmarks = msg.bookmarks;
       if (Object.hasOwn(user.attacks, msg.guild)) { user.guild = msg.guild; user.pickGuild = false; }

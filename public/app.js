@@ -355,8 +355,8 @@ function drawPlayers() {
   const time = (p) => (p.at ? ' at ' + new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
   const chip = (p) => el('button', {
     textContent: p.name, className: [p.on ? '' : 'gone', p.kind || '', isFresh(p) ? 'fresh' : ''].filter(Boolean).join(' '),
-    title: `${p.on ? 'Arrived' : 'Left'}${time(p)}. Click to start a tell; nothing is sent until you press Enter.`,
-    onclick: () => { $('#input').value = `tell ${p.name.toLowerCase()} `; $('#input').focus(); },
+    title: `${p.on ? 'Arrived' : 'Left'}${time(p)}. Click to tell or remote; nothing is sent until you press Enter.`,
+    onclick: (ev) => playerMenu(ev.currentTarget, p.name),
   });
   $('#players').replaceChildren(
     el('h4', {}, el('span', { className: 'fold', title: playersFolded ? 'Show the list' : 'Hide the list', onclick: foldPlayers },
@@ -702,9 +702,56 @@ document.querySelectorAll('.filters input').forEach((box) => box.addEventListene
 const COND = { excellent: ['EXC', '#6cbf6c'], 'very good': ['V.GD', '#9fd06a'], good: ['GOOD', '#c8d060'],
   decent: ['DEC', '#d6b34a'], 'fairly good': ['FAIR', '#e09a4a'], poor: ['POOR', '#e0704a'] };
 
+const REGIONS = ['Ankh-Morpork', 'Sto Plains', 'Ramtops and Lancre', 'Überwald', 'Klatch and Djelibeybi', 'Ephebe', 'Genua', 'Agatean Empire', 'Islands'];
+const UNSORTED = 'Not sorted';
+// A ring is often named for where it takes you. Only names that say so plainly are guessed.
+const REGION_WORDS = [
+  ['Ephebe', /ephebe|tsort/], ['Klatch and Djelibeybi', /^djb\b|djelibeybi|klatch|al khali|\boasis\b|^fez$/],
+  ['Ramtops and Lancre', /lancre|ramtops|copperhead|slippery hollow|listening monks|sheepridge|^creel|^oc$|ohulan|razorback/],
+  ['Überwald', /[uü]berwald|^escrow|cool monks|schuschein|^bonk$/],
+  ['Sto Plains', /sto ?lat|sto plains|^aoa$|^grflx$|pseudopolis|^skund/],
+  ['Ankh-Morpork', /ankh|morpork|^(?:uu|realestate|job market|shades|(?:mended|mendum) drum)$/],
+  ['Genua', /genua/], ['Agatean Empire', /^bp\b|pelargic|pagoda|agatea/], ['Islands', /island/],
+];
+const regionOf = (name) => {
+  const key = name.toLowerCase();
+  return user.ringRegions?.[key] || REGION_WORDS.find(([, re]) => re.test(key))?.[0] || UNSORTED;
+};
+// Your own regions come after the usual ones.
+const regions = () => [...REGIONS, ...[...new Set(Object.values(user.ringRegions || {}))].filter((r) => r !== UNSORTED && !REGIONS.includes(r)).sort()];
+const ringFolds = new Set(JSON.parse(localStorage.getItem('ringfolds') || '[]'));
+let arranging = false;
+
+// The list of regions that stands on a ring's row while you are sorting.
+function regionPicker(name) {
+  const move = (region) => send({ t: 'settings', ringRegion: { name, region } });
+  const pick = el('select', { className: 'ringregion', title: `Which region is ${name} in?` },
+    ...[...regions(), UNSORTED].map((r) => el('option', { textContent: r })), el('option', { textContent: 'New region…', value: '+' }));
+  pick.value = regionOf(name);
+  pick.onclick = (ev) => ev.stopPropagation();
+  pick.onchange = () => {
+    if (pick.value !== '+') { pick.blur(); return move(pick.value); }
+    const box = el('input', { className: 'ringregion newregion', placeholder: 'Region name, then Enter', maxLength: 30 });
+    box.onclick = (ev) => ev.stopPropagation();
+    box.onkeydown = (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+      ev.preventDefault();
+      const region = ev.key === 'Enter' ? box.value.trim() : '';
+      box.blur();
+      if (region) move(region); else drawRings();
+    };
+    box.onblur = () => setTimeout(drawRings, 0);
+    pick.replaceWith(box);
+    box.focus();
+  };
+  return pick;
+}
+
 function drawRings() {
+  // A name half typed is not swept away by the next thing the game says.
+  if (document.activeElement?.matches('#rings .ringregion')) return;
   const q = $('#ringfilter').value.trim().toLowerCase();
-  const list = user.rings.filter((r) => !q || r.name.toLowerCase().includes(q));
+  const list = user.rings.filter((r) => !q || r.name.toLowerCase().includes(q) || regionOf(r.name).toLowerCase().includes(q));
   const counts = {};
   user.rings.forEach((r) => { counts[r.name] = (counts[r.name] || 0) + 1; });
   $('#ringinfo').textContent = user.rings.length
@@ -720,22 +767,38 @@ function drawRings() {
     };
     const r = el('div', { className: 'row', title: ring ? `${ring.type}, container ${ring.box}, slot ${ring.slot}, ${ring.cond}` : name },
       star, el('span', { className: 'name', textContent: name + (ring && counts[name] > 1 ? ` (x${counts[name]})` : '') }));
-    if (ring) {
+    // While sorting, a click must not send you anywhere.
+    if (arranging) r.append(regionPicker(name));
+    else if (ring) {
       const [label, colour] = COND[ring.cond] || [ring.cond.toUpperCase(), '#e05555'];
       const c = el('span', { className: 'cond', textContent: label });
       c.style.color = colour;
       r.append(c);
     }
-    r.onclick = () => send({ t: 'ring', name });
+    if (!arranging) r.onclick = () => send({ t: 'ring', name });
     return r;
   };
 
+  // Unsorted rings lead while sorting, so that the next one comes up under the pointer.
+  const order = arranging ? [UNSORTED, ...regions()] : [...regions(), UNSORTED];
+  const grouped = order.flatMap((region) => {
+    const here = list.filter((r) => regionOf(r.name) === region).sort((a, b) => a.name.localeCompare(b.name));
+    if (!here.length) return [];
+    const shut = ringFolds.has(region) && !q && !arranging;
+    const head = el('h4', { className: 'region', textContent: `${shut ? '▸' : '▾'} ${region} (${here.length})`, title: shut ? 'Show these rings' : 'Hide these rings' });
+    head.onclick = () => {
+      if (!ringFolds.delete(region)) ringFolds.add(region);
+      localStorage.setItem('ringfolds', JSON.stringify([...ringFolds]));
+      drawRings();
+    };
+    return [head, ...(shut ? [] : here.map((r) => row(r.name, r)))];
+  });
+
   const favs = user.favourites.filter((n) => !q || n.toLowerCase().includes(q));
   $('#rings').replaceChildren(
-    ...(favs.length ? [el('h4', { textContent: 'Favourites' })] : []),
-    ...favs.map((n) => row(n, user.rings.find((r) => r.name === n))),
-    ...(list.length ? [el('h4', { textContent: 'All rings' })] : []),
-    ...list.map((r) => row(r.name, r)));
+    ...(favs.length && !arranging ? [el('h4', { textContent: 'Favourites' })] : []),
+    ...(arranging ? [] : favs.map((n) => row(n, user.rings.find((r) => r.name === n)))),
+    ...grouped);
 }
 
 const fill = (sel, value) => { if (document.activeElement !== $(sel)) $(sel).value = value; };
@@ -1105,10 +1168,24 @@ function openMenu(tile, key, item, place) {
     };
     return b;
   }));
+  hangMenu(tile);
+}
+// What you can send somebody in the list. Each only starts the line; Enter sends it.
+const REACH = [['Tell them something', 'tell', 'A private message'], ['Remote an action', 'remote', 'Type what you do, such as "waves at you." Your name goes in front of it.']];
+function playerMenu(chip, name) {
+  closeMenu();
+  menu = el('div', { className: 'menu' }, el('b', { textContent: name }), ...REACH.map(([label, word, title]) => el('button', { type: 'button', textContent: label, title, onclick: () => {
+    closeMenu();
+    $('#input').value = `${word} ${name.toLowerCase()} `;
+    $('#input').focus();
+  } })));
+  hangMenu(chip);
+}
+function hangMenu(anchor) {
   menu.setAttribute('role', 'menu');
   document.body.append(menu);
-  // Below the icon, or above it when there is no room, and never off the side.
-  const at = tile.getBoundingClientRect(), size = menu.getBoundingClientRect();
+  // Below what was clicked, or above it when there is no room, and never off the side.
+  const at = anchor.getBoundingClientRect(), size = menu.getBoundingClientRect();
   const below = at.bottom + 4 + size.height <= window.innerHeight;
   menu.style.left = Math.max(4, Math.min(at.left, window.innerWidth - size.width - 4)) + 'px';
   menu.style.top = (below ? at.bottom + 4 : Math.max(4, at.top - size.height - 4)) + 'px';
@@ -2395,7 +2472,16 @@ $('#follow').onclick = () => setFollow(!view.follow);
 setStyle(localStorage.getItem('redrawn') !== '0');
 $('#mapselect').onchange = (e) => { setFollow(false); view.indoors = false; loadMap(+e.target.value); };
 $('#scan').onclick = () => send({ t: 'scan' });
+// The wand pointer is this window's own choice, on unless switched off.
+const wand = (on) => { document.body.classList.toggle('wand', on); $('#wandcursor').checked = on; };
+wand(localStorage.getItem('wandcursor') !== '0');
+$('#wandcursor').onchange = () => { localStorage.setItem('wandcursor', $('#wandcursor').checked ? '1' : '0'); wand($('#wandcursor').checked); };
 $('#ringfilter').oninput = () => user && drawRings();
+$('#ringarrange').onclick = () => {
+  arranging = !arranging;
+  $('#ringarrange').textContent = arranging ? 'Done sorting' : 'Sort by region';
+  if (user) drawRings();
+};
 $('#search').addEventListener('submit', (e) => { e.preventDefault(); send({ t: 'search', q: $('#q').value, shops: $('#shopsonly').checked }); });
 $('#opensetup').onclick = () => {
   if (!user) return;

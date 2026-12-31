@@ -515,6 +515,15 @@ const Icons = (() => {
       B.line('#8a5a32', 1.6, 8, 29, 12, 21, 18, 23, 22, 15, 29, 18);
       B.line('#c82828', 3, 28, 14, 34, 21); B.line('#c82828', 3, 34, 14, 28, 21);
     },
+    // The eight-pointed star, drawn in one stroke inside its circle and glowing octarine.
+    'octogram'(B) {
+      const at = (k, r) => [20 + r * Math.sin(k * Math.PI / 4), 20 - r * Math.cos(k * Math.PI / 4)];
+      const star = [0, 3, 6, 1, 4, 7, 2, 5, 0].flatMap((k) => at(k, 16));
+      B.dot(20, 20, 19, '#8a4ad0'); B.dot(20, 20, 17.4, '#241238');
+      B.line('#c884ff', 3.4, ...star); B.line('#8cffb0', 1.5, ...star);
+      for (let k = 0; k < 8; k++) B.dot(...at(k, 16), 1.8, '#ffe58a');
+      B.dot(20, 20, 2.6, '#ffe58a');
+    },
   };
 
   // A canvas for the button called "label", or null if there is no drawing for it.

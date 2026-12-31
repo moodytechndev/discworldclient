@@ -216,6 +216,22 @@ const Scene = (() => {
     return best;
   }
 
+  // Chalked flat on the floor, round where you stand; in octarine while the magic is in it.
+  function octogram(state, w, h) {
+    const glowing = state === 'glowing', r = Math.min(w * 0.3, h * 0.42);
+    ctx.save(); ctx.translate(w / 2, h * 0.66); ctx.scale(1, 0.55);
+    if (glowing) { ctx.fillStyle = 'rgba(120,60,200,.28)'; ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fill(); }
+    const at = (k) => [r * Math.sin(k * Math.PI / 4), -r * Math.cos(k * Math.PI / 4)];
+    const trace = (colour, width, blur = 0) => {
+      ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.shadowColor = colour; ctx.shadowBlur = blur;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); [0, 3, 6, 1, 4, 7, 2, 5].forEach((k, i) => (i ? ctx.lineTo(...at(k)) : ctx.moveTo(...at(k)))); ctx.closePath(); ctx.stroke();
+    };
+    if (glowing) { trace('#c884ff', 6, 16); trace('#8cffb0', 2.4, 8); }
+    else trace('rgba(244,240,225,.78)', 2.6);
+    ctx.restore();
+  }
+
   function text(s, x, y, colour, max) {
     ctx.font = '11px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
     while (s.length > 4 && ctx.measureText(s).width > max) s = s.slice(0, -2) + '…';
@@ -306,6 +322,7 @@ const Scene = (() => {
     const ends = data.exits.filter((e) => DOORS[e]).map((e) => [DOORS[e][0] * w, DOORS[e][1] * h]);
     const { outside, placed } = Scenery.draw(ctx, room, data.desc || '', w, h, ends, data.weather, taken, memory.furniture);
     memory.furniture = new Map(placed.map((p) => [p.key, Object.assign([p.x, p.y], { box: p.box })]));
+    if (data.octogram) octogram(data.octogram, w, h);
     // A jeweller's balance sits on the counter rather than standing on the floor.
     const counter = placed.find((p) => p.prop === 'crystalcounter');
     if (counter) for (const [items, plan] of groups) plan.spots.forEach((spot, i) => {
@@ -386,7 +403,7 @@ const Scene = (() => {
   });
   canvas.addEventListener('mousemove', (ev) => {
     const hit = under(ev);
-    canvas.style.cursor = hit ? 'pointer' : 'default';
+    canvas.style.cursor = hit ? 'var(--point)' : 'var(--arrow)';
     canvas.title = hit ? (hit.cmd || (hit.exit ? 'Go ' + hit.exit : hit.thing.name)) : '';
   });
   new ResizeObserver(draw).observe(canvas.parentElement);
