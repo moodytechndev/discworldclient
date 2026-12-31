@@ -19,8 +19,12 @@ Log out of MUSHclient first if it is using the same character.
   under Setup. Cover, Light and Nimbus turn red or green like the
   attacks; the item names they look for have not been checked in the game.
 - **Mail:** in a post office a **Mail** button appears. It opens a window over the
-  game's mailer to read, reply, write and delete letters. Letters you delete go
+  game's mailer to read, reply, write and delete letters, and switch folders. Letters you delete go
   when you close the window.
+- **Quests:** a page in Your Book shows your quest points, lists the quests you
+  complete (including earlier ones, from the game's own list), and keeps your own notes of things to look into, pinned to rooms on
+  the map. It carries no
+  solutions or hints of its own: opening a quest asks the game for them.
 - **Places** carry Quow's own colour square and icon (shops, food, banks,
   jobs, player shops and so on). **Key** shows what they mean. Hover for the
   kind, click for what is sold and who is there. Under Find, pick a kind of
@@ -28,6 +32,8 @@ Log out of MUSHclient first if it is using the same character.
 - **World map** (top of the map list) is one continuous map: the Sto Plains,
   Klatch, Ramtops and Uberwald side by side, with Ankh-Morpork, Sto-Lat,
   Djelibeybi and Ephebe set into them. Zoom in on a city to see its streets.
+  Each region keeps the shape of its own map, so journeys run the same way on
+  both, and its cities are sized to meet its roads.
   Genua and Bes Pelargic have no road to the rest and stand apart. Town names
   come from a list in `lib/towns.js`.
   Building interiors and places you cannot walk to from there are left out.
@@ -49,7 +55,9 @@ Log out of MUSHclient first if it is using the same character.
   outdoors, and buildings beside the exits that lead indoors.
 - **Walls and doors:** outdoors, a building you can walk into shows its wall on that side. Doors named in the description or in messages are drawn open, closed or `?` (not seen yet); clicking one sends `open <way> door` or `close <way> door`.
 - **Portals:** a wizard's door is drawn as it forms, solidifies and opens; click it for Look, Open and Enter. A burning one raises a warning, since going through hurts.
-- **Warnings:** low health (set the level in Setup) and incoming tells beep and blink the tab title.
+- **Warnings:** low health (set the level in Setup), incoming tells and being nudged beep and blink the tab title.
+- **Map names:** the redrawn maps carry the street, shop and place names lettered on your copy of Quow's pictures, read from them as the maps open. Zoom in to see more.
+- **Buildings:** a building Quow draws beside a city, or off the roads of the Ramtops or Uberwald, has a page of its own, listed with that map. Click the square at its way in, then **See inside**.
 - **Shield watch:** impact, skin, holy and floating shields with how long each has been up; *Check shields* sends `shields`.
 - **XP meter:** experience gained since connecting and per hour; click to restart it.
 - **Shop search:** tick *Shops and traders only* under Find, and press *Walk* on a result.

@@ -23,6 +23,7 @@ const spellbook = require('./lib/spellbook');
 const { Logger } = require('./lib/logger');
 const { Money, ringWorry } = require('./lib/money');
 const { switchTo } = require('./lib/profiles');
+const quests = require('./lib/quests');
 const { Shields, PartyShields, XpMeter } = require('./lib/meters');
 const { Supplies, Gear, containersIn, follow } = require('./lib/supplies');
 const { CATEGORIES } = require('./lib/markers');
@@ -44,7 +45,7 @@ const userFile = process.env.DWC_USERDATA || path.join(dataDir, 'userdata.json')
 // What a character starts with. These are kept apart for each one who logs in.
 function ownDefaults() {
   return {
-    money: {}, ringCommand: 'j',
+    money: {}, ringCommand: 'j', quests: quests.fresh(),
     // The numpad as it was set up in MUSHclient.
     numpadOn: true,
     numpad: Object.entries({ 7: 'nw', 8: 'north', 9: 'ne', 4: 'west', 5: 'look', 6: 'east', 1: 'sw', 2: 'south', 3: 'se', 0: 'get all from corpse', '/': 'inventory', '*': 'score', '-': 'up', '+': 'down' })
@@ -284,6 +285,8 @@ function assemble(raw) {
   clearTimeout(heldTimer);
   // The skills list is wide and ends its lines in numbers, but each row stands alone.
   if (isSkillsRow(line)) { flushHeld(); return handleLine(line); }
+  // So does each row of the completed quest list: run together, two names would read as one.
+  if (quests.reading(user.quests)) { flushHeld(); return handleLine(line); }
   // Exit lists, channel lines and new prompts never continue the line before.
   if (held && /^(There (is|are) |\[|> |\([A-Z])/.test(line)) flushHeld();
   const whole = held ? held + ' ' + line.trim() : line;
@@ -304,6 +307,18 @@ function flushHeld() {
   const line = held;
   held = '';
   if (line) handleLine(line);
+}
+
+// The answer to "quests show" ends at the prompt, or failing that after a quiet spell. A pager
+// waiting for a key is not the end.
+let answerTimer = null;
+function closeQuests() {
+  clearTimeout(answerTimer);
+  if (quests.end(user.quests)) { saveUser(); showUser(); }
+}
+function finishAnswer(quiet) {
+  clearTimeout(answerTimer);
+  answerTimer = setTimeout(() => { if (/--- MORE/.test(partial)) finishAnswer(quiet); else closeQuests(); }, quiet);
 }
 
 function finishListing() {
@@ -346,6 +361,8 @@ function handleLine(line) {
     else if (seen.changed) showParty();
   }
   if (!kind && money.line(line, Date.now(), state.room)) { saveUser(); showMoney(); }
+  if (!kind && quests.line(user.quests, line, Date.now(), state.room)) { saveUser(); showUser(); }
+  if (quests.waiting(user.quests)) finishAnswer(2500);
   if (!kind && skills.line(line)) {
     // Nothing may follow the last row, so the list is also taken as finished after a short quiet.
     clearTimeout(skillsTimer);
@@ -425,7 +442,14 @@ mud.on('text', (raw) => {
   partial = lines.pop().slice(-4000);
   for (const l of lines) assemble(text.strip(l));
 });
-mud.on('prompt', () => { logger.flush(); partial = ''; flushHeld(); });
+mud.on('prompt', () => {
+  logger.flush();
+  const atPrompt = /^> *$/.test(text.strip(partial));
+  partial = '';
+  flushHeld();
+  // The prompt itself is never read as a line, so a list or an answer is closed here.
+  if (atPrompt) closeQuests();
+});
 mud.on('secret', (secret) => { state.secret = secret; broadcast({ t: 'state', state: { secret } }); });
 mud.on('status', (connected) => {
   state.connected = connected;
@@ -506,8 +530,31 @@ function handle(client, msg) {
       else if (msg.do === 'open') mail.open();
       else if (msg.do === 'read') mail.read(Number(msg.n));
       else if (msg.do === 'mark') mail.mark(Number(msg.n), !!msg.deleted);
+      else if (msg.do === 'folder') mail.change(str(msg.name, 60));
       else if (msg.do === 'send') mail.write({ to: str(msg.to, 200), subject: str(msg.subject, 70), body: String(msg.body ?? '').slice(0, 8000) });
       break;
+    case 'quest': {
+      const id = Number(msg.id);
+      if (msg.do === 'score') { command('score'); break; }
+      if (msg.do === 'list') { if (command('quests list completed')) command('quests list uncompleted'); break; }
+      if (msg.do === 'show') {
+        const name = str(msg.name, 60), kind = str(msg.kind, 10);
+        closeQuests();
+        const cmd = quests.question(user.quests, name, kind);
+        if (cmd && command(cmd)) { quests.ask(user.quests, name, kind); finishAnswer(10000); }
+        break;
+      }
+      if (msg.do === 'note') quests.addNote(user.quests, str(msg.text, 300), state.room, Date.now());
+      else if (msg.do === 'solved') quests.setNote(user.quests, id, msg.solved);
+      else if (msg.do === 'remove') quests.removeNote(user.quests, id);
+      else if (msg.do === 'logs') {
+        const found = quests.fromLogs(user.quests, logger.dir);
+        note(found ? `Added ${found} completed quest${found === 1 ? '' : 's'} from your logs.` : 'No other completed quests found in your logs.');
+      } else break;
+      saveUser();
+      showUser();
+      break;
+    }
     case 'seennews': user.seenVersion = VERSION; saveUser(); break;
     case 'connect': mud.connect(config.host, config.port); break;
     case 'disconnect': mud.close(); break;

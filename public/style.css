@@ -199,6 +199,10 @@ body.solo #cpopout { display:none; }
 #mail .dialoghead button { color:var(--brass); background:rgba(0,0,0,.3); border-color:rgba(232,196,106,.6); }
 #mailstatus { margin:0 0 6px; padding:4px 12px; border-radius:4px; background:#e8d8b0; color:var(--dim); font:700 13px "Ink Free", "Segoe Print", cursive; }
 #mailstatus:empty { display:none; } #mailstatus.danger { color:#a81f10; }
+#mailfolders { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 6px; }
+#mailfolders[hidden] { display:none; }
+#mail #mailfolders button { padding:2px 14px; border-radius:7px 7px 2px 2px; text-transform:capitalize; }
+#mail #mailfolders button.on { background:#f6eccd; border-color:var(--brass); box-shadow:0 0 0 1px var(--brass); color:var(--accent); opacity:1; }
 #mailinbox { flex:1; min-height:0; display:grid; grid-template-columns:minmax(170px, 2fr) 3fr; gap:10px; }
 #mailinbox[hidden], #mailform[hidden] { display:none; }
 #maillist { overflow:auto; padding:8px; border-radius:6px; background:#3a1d0f; box-shadow:inset 0 3px 12px rgba(0,0,0,.65); scrollbar-color:#8a6a3a transparent; }
@@ -309,6 +313,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 #players h4 button { text-transform:none; letter-spacing:0; }
 #players button.friend { color:#7fe0a0; }
 #players button.creator { color:#ffd45a; }
+#players button.playtester { color:#e0a0ff; }
 #players h4 .fold { cursor:pointer; user-select:none; flex:1; }
 #players h4 .fold:hover { color:#fff; }
 #players h4 .fold b { margin-left:6px; padding:0 6px; border-radius:8px; background:#2a68d8; color:#fff; text-transform:none; }
@@ -330,6 +335,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 #toolbox nav button:nth-child(2) { --ribbon:#2f5a3c; } #toolbox nav button:nth-child(3) { --ribbon:#7a5316; } #toolbox nav button:nth-child(4) { --ribbon:#274a72; }
 #toolbox nav button:nth-child(5) { --ribbon:#6b3a6e; } #toolbox nav button:nth-child(6) { --ribbon:#1f5c5c; } #toolbox nav button:nth-child(7) { --ribbon:#7d3a22; }
 #toolbox nav button:nth-child(8) { --ribbon:#44502a; } #toolbox nav button:nth-child(9) { --ribbon:#533f78; }
+#toolbox nav button:nth-child(10) { --ribbon:#6a2438; }
 #toolbox nav button:hover { filter:brightness(1.18); }
 #toolbox nav button.on { padding-bottom:16px; color:#fff; filter:brightness(1.3); text-decoration:underline #ffd45a 2px; text-underline-offset:3px; }
 
@@ -337,6 +343,23 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 #toolbox .tab button, #toolbox .tab input, #toolbox .tab select { font-family:inherit; color:var(--text); background:#e3d0a2; border-color:rgba(109,74,36,.55); box-shadow:none; }
 #toolbox .tab button:hover, #toolbox .tab button.on, #toolbox .tab input:focus, #toolbox .tab select:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(138,47,26,.25); }
 #toolbox .tab input::placeholder { color:#8a744f; }
+#tab-quests h4, #tab-quests > details > summary { margin:6px 0 0; font-size:16px; color:var(--accent); border-bottom:1px solid var(--line); }
+#tab-quests p { margin:2px 0; }
+#questpoints { font-size:16px; font-weight:700; }
+#questbar { width:100%; height:9px; appearance:none; border:1px solid var(--line); border-radius:5px; background:#e3d0a2; overflow:hidden; }
+#questbar::-webkit-progress-bar { background:#e3d0a2; } #questbar::-webkit-progress-value { background:linear-gradient(#b4472e, #8a2f1a); }
+#questform input { flex:1; min-width:0; }
+#tab-quests summary { cursor:pointer; }
+#tab-quests > details > summary { font-weight:700; }
+.quest summary { overflow-wrap:anywhere; } .quest summary small { margin-left:6px; }
+.quest summary:hover { background:rgba(138,47,26,.12); }
+.quest > :not(summary) { margin:3px 0 3px 14px; }
+.quest .answer { white-space:pre-wrap; overflow-wrap:anywhere; }
+#questnotes .row { display:flex; align-items:center; gap:4px; }
+#questnotes .row .name { flex:1; min-width:0; overflow-wrap:anywhere; }
+/* A note has its words to itself, with what you can do about it underneath. */
+#questnotes .row { flex-wrap:wrap; justify-content:flex-end; } #questnotes .row .name { flex-basis:100%; }
+#questnotes .row.solved { opacity:.55; } #questnotes .row.solved .name { text-decoration:line-through; }
 #toolbox .row:hover { background:rgba(138,47,26,.12); }
 #toolbox .tab .row .star { background:none; border:0; color:var(--dim); } #toolbox .tab .row .star.on { color:var(--accent); }
 /* The ring conditions keep their colours, inked darker for paper. */
@@ -402,6 +425,7 @@ body.solo .bookhead, body.solo #bookcover { display:none; }
 #rightmarks button:nth-child(2) { --ribbon:#2f5a3c; } #rightmarks button:nth-child(3) { --ribbon:#7a5316; } #rightmarks button:nth-child(4) { --ribbon:#274a72; }
 #rightmarks button:nth-child(5) { --ribbon:#6b3a6e; } #rightmarks button:nth-child(6) { --ribbon:#1f5c5c; } #rightmarks button:nth-child(7) { --ribbon:#7d3a22; }
 #rightmarks button:nth-child(8) { --ribbon:#44502a; } #rightmarks button:nth-child(9) { --ribbon:#533f78; }
+#rightmarks button:nth-child(10) { --ribbon:#6a2438; }
 #rightmarks button:hover { filter:brightness(1.18); }
 #rightmarks button.on { padding-bottom:16px; color:#fff; filter:brightness(1.3); text-decoration:underline #ffd45a 2px; text-underline-offset:3px; }
 /* A narrow window has room for one page only. */

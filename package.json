@@ -1,7 +1,7 @@
 {
   "name": "discworld-client",
   "productName": "Discworld Client",
-  "version": "1.1.5",
+  "version": "1.1.7",
   "description": "A graphical client for Discworld MUD",
   "author": "Dejones",
   "private": true,

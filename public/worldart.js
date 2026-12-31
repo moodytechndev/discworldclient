@@ -123,8 +123,25 @@ const WorldArt = (() => {
     ctx.restore();
   }
 
+  // Ground put right where the maps of the towns say otherwise. Each patch: a middle and reach in
+  // Disc pixels, the kinds of ground it takes over and what goes there instead.
+  const KIND = { sea: SEA, plain: PLAIN, forest: FOREST, mountain: MOUNTAIN, desert: DESERT, scrub: SCRUB, field: FIELD };
+  function patch(grid, w, h, patches) {
+    for (const { x, y, r, over, to } of patches) {
+      const takes = new Set(over.map((name) => KIND[name]));
+      for (let cy = Math.max(0, Math.floor((y - r * 1.3) / STEP)); cy <= Math.min(h - 1, Math.ceil((y + r * 1.3) / STEP)); cy++) {
+        for (let cx = Math.max(0, Math.floor((x - r * 1.3) / STEP)); cx <= Math.min(w - 1, Math.ceil((x + r * 1.3) / STEP)); cx++) {
+          const n = cy * w + cx;
+          // The edge wanders, so no circle shows.
+          const reach = r * (0.75 + soft(cx, cy, 6, 9) * 0.5);
+          if (takes.has(grid[n]) && Math.hypot((cx + 0.5) * STEP - x, (cy + 0.5) * STEP - y) < reach) grid[n] = KIND[to];
+        }
+      }
+    }
+  }
+
   let art = null;
-  function prepare(image) {
+  function prepare(image, patches = []) {
     if (art || !image.naturalWidth) return art;
     const w = Math.floor(image.naturalWidth / STEP), h = Math.floor(image.naturalHeight / STEP);
     const layer = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -193,6 +210,7 @@ const WorldArt = (() => {
         if (grid[n] === ICE && Math.hypot(x * STEP - HUB[0], y * STEP - HUB[1]) < 85) grid[n] = MOUNTAIN;
       }
     }
+    patch(grid, w, h, patches);
     const ground = Uint8Array.from(grid), away = new Uint8Array(w * h);
     let front = [];
     const source = new Int32Array(w * h);
@@ -526,6 +544,57 @@ const WorldArt = (() => {
 
   // A city's river, carried on from the edge of its picture to the sea and to the river that
   // feeds it. Returns the stretches to draw, in sheet units.
+  // A region's picture has its own rivers, which run beside its roads as they should. Inside the
+  // region they take the place of the Disc's.
+  function streams(sheet) {
+    const { disc } = sheet, block = art.block;
+    art.own = art.own || art.rivers;
+    const toDisc = ([x, y]) => [(x - disc.x) / disc.scale, (y - disc.y) / disc.scale];
+    const regions = sheet.parts.filter((p) => p.streams?.length).map((p) => {
+      const lines = p.streams.map((line) => line.map(toDisc));
+      const all = [...lines.flat(), ...(p.journeys || []).flatMap(({ points }) => points.map(toDisc))];
+      const xs = all.map((q) => q[0]), ys = all.map((q) => q[1]);
+      return { lines, box: [Math.min(...xs) - 20, Math.min(...ys) - 20, Math.max(...xs) + 20, Math.max(...ys) + 20] };
+    });
+    const within = (x, y) => regions.some(({ box }) => x > box[0] && y > box[1] && x < box[2] && y < box[3]);
+    const kept = new Map([...art.own].map(([key, list]) => [key, list.filter(([x1, y1, x2, y2]) => !within((x1 + x2) / 2, (y1 + y2) / 2))]));
+    const outer = [...kept.values()].flat().flatMap(([x1, y1, x2, y2]) => [[x1, y1], [x2, y2]]);
+    const add = ([x1, y1], [x2, y2]) => {
+      const key = ((y1 / block) | 0) * 1000 + ((x1 / block) | 0);
+      if (!kept.has(key)) kept.set(key, []);
+      kept.get(key).push([x1, y1, x2, y2]);
+    };
+    // The nearest open water within reach of a river's end.
+    const sea = ([x, y], reach) => {
+      let near = null, best = reach;
+      for (let cy = ((y - reach) / STEP) | 0; cy <= (y + reach) / STEP; cy++) {
+        for (let cx = ((x - reach) / STEP) | 0; cx <= (x + reach) / STEP; cx++) {
+          const at = [(cx + 0.5) * STEP, (cy + 0.5) * STEP], gap = Math.hypot(at[0] - x, at[1] - y);
+          if (art.grid[cy * art.w + cx] === SEA && gap < best) { best = gap; near = at; }
+        }
+      }
+      return near;
+    };
+    for (const { lines, box } of regions) {
+      for (const line of lines) {
+        for (let i = 1; i < line.length; i++) add(line[i - 1], line[i]);
+        // Where a river runs off the region's picture, it goes on to meet the Disc's.
+        for (const end of [line[0], line[line.length - 1]]) {
+          const shore = sea(end, 30);
+          if (shore) { add(end, shore); continue; }
+          if (Math.min(end[0] - box[0], end[1] - box[1], box[2] - end[0], box[3] - end[1]) > 40) continue;
+          let near = null, best = 90;
+          for (const q of outer) {
+            const gap = Math.hypot(q[0] - end[0], q[1] - end[1]);
+            if (gap < best) { best = gap; near = q; }
+          }
+          if (near) add(end, near);
+        }
+      }
+    }
+    art.rivers = kept;
+  }
+
   function mouths(sheet) {
     const { disc } = sheet, out = [];
     for (const p of sheet.parts.filter((q) => q.mouths)) {
@@ -648,5 +717,5 @@ const WorldArt = (() => {
     ctx.restore();
   }
 
-  return { prepare, draw, lettering, frame, chain, thin, pen, trails, town, mouths, waters };
+  return { prepare, draw, lettering, frame, chain, thin, pen, trails, town, streams, mouths, waters };
 })();

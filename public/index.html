@@ -30,7 +30,7 @@
       <button id="zoomout" title="Zoom out">−</button>
       <button id="zoomin" title="Zoom in">+</button>
       <button id="follow" class="on">Follow me</button>
-      <button id="stop">Stop walking</button>
+      <button id="stop" title="Stops walking and clears the path from the map">Stop walking</button>
       <button id="newstyle" title="Switch between the redrawn map and Quow's original">New map</button>
       <button id="showkey" title="Show Quow's colour and icon key">Key</button>
       <button id="showscene" class="on" title="Show or hide the room picture">Picture</button>
@@ -104,6 +104,7 @@
       <button data-tab="taxi">Taxi</button>
       <button data-tab="find">Find</button>
       <button data-tab="room">Room</button>
+      <button data-tab="quests">Quests</button>
     </nav>
     <div id="bookcover" role="button" tabindex="0"><b id="covertitle">Your Book</b><small>Click the cover or a bookmark to open it</small></div>
     <div class="tab" id="tab-rings">
@@ -169,6 +170,16 @@
       <select id="category" aria-label="Find places of one kind"><option value="">Find places: jobs, food, banks...</option></select>
       <div id="results"></div>
     </div>
+    <div class="tab" id="tab-quests" hidden>
+      <div class="tools"><button type="button" id="questscore" title="Sends &quot;score&quot;">Check score</button><button type="button" id="questlist" title="Sends &quot;quests list completed&quot; and &quot;quests list uncompleted&quot; and fills in both from the answers">Get my quest lists</button><button type="button" id="questlogs" title="Lists the quests your saved logs show you completed, under this character">Search my old logs</button></div>
+      <p id="questpoints"></p>
+      <progress id="questbar" max="1" value="0" hidden></progress>
+      <h4>Things to look into</h4>
+      <form id="questform" class="tools"><input id="questnote" maxlength="300" placeholder="What did you notice here?" autocomplete="off" aria-label="Note about this room"><button>Pin it here</button></form>
+      <div id="questnotes"></div>
+      <details id="questtodobox"><summary id="questtodocount">Still to do</summary><div id="questtodo"></div></details>
+      <details open><summary id="questcount">Done</summary><div id="questdone"></div></details>
+    </div>
     <div class="tab" id="tab-room" hidden>
       <pre id="ascii"></pre>
       <p id="written"></p>
@@ -217,6 +228,7 @@
 <dialog id="mail" aria-labelledby="mailtitle">
   <div class="dialoghead"><svg class="mailmark" viewBox="0 0 34 26" aria-hidden="true"><rect x="1" y="3" width="32" height="20" rx="2" fill="#f6eccd" stroke="#2a1409" stroke-width="1.5"/><path d="M2 4l15 11L32 4" fill="none" stroke="#8a6a3a" stroke-width="1.5"/><circle cx="17" cy="15" r="5" fill="#a3200f" stroke="#6d1006"/><circle cx="17" cy="15" r="2" fill="none" stroke="#e2806a"/></svg><h3 id="mailtitle">Post Office</h3><button type="button" id="mailnew">New letter</button><button type="button" id="mailclose" title="Close">✕</button></div>
   <p id="mailstatus" role="status"></p>
+  <div id="mailfolders" role="group" aria-label="Folders" hidden></div>
   <div id="mailinbox"><div id="maillist"></div><div id="mailpane"></div></div>
   <form id="mailform" hidden autocomplete="off">
     <label class="field">To <input id="mailto" maxlength="200" placeholder="Name, or several names"></label>

@@ -229,6 +229,23 @@ const mailDone = (async () => {
   await mail.write({ to: 'pellew', subject: 'Again', body: 'x' });
   assert.strictEqual(mail.error, '');
   assert(!game.inside && !mail.active && game.sent.length === 2);
+  // Folders: the marked letter goes as the folder is left, and nothing else.
+  const old = [{ from: 'brannoc', subject: 'Old', body: 'Long ago.', unread: false }];
+  const two = fakeMailer((text) => setImmediate(() => box.feed(text)), [{ from: 'pellew', subject: 'Bin me', body: 'x' }, { from: 'pellew', subject: 'Keep me', body: 'x' }], { received: old });
+  const box = new Mail((line) => { two.input(line); return true; }, () => {}, 60000);
+  await box.open();
+  assert.deepStrictEqual(box.folders, ['inbox', 'received']);
+  await box.mark(1, true);
+  await box.change('received');
+  assert.strictEqual(box.folder, 'received');
+  assert.deepStrictEqual(box.list.map((m) => m.subject), ['Old']);
+  await box.read(1);
+  assert.strictEqual(box.message.body, 'Long ago.');
+  await box.change('inbox');
+  assert.deepStrictEqual(box.list.map((m) => m.subject), ['Keep me']);
+  await box.change('received');
+  await box.close();
+  assert(!two.inside && !box.active && old.length === 1 && box.folder === 'inbox');
   // Where there is no mailer it says so and lets go.
   const away = new Mail((line) => { setImmediate(() => away.feed('What?\n> ')); return true; }, () => {}, 100);
   await away.open();
@@ -243,6 +260,96 @@ const mailDone = (async () => {
 mailDone.catch((e) => { console.error(e); process.exit(1); });
 
 // "What's new" shows each version's changes once, and every release has to say what changed.
+// The quest journal: the game's own lines, your notes, and what old logs hold.
+{
+  const quests = require('../lib/quests');
+  const q = quests.fresh();
+  const hall = { id: 'abc', map: 1, name: 'grand hall' };
+  const score = 'You have 2284 (2284) hit points, 398 (398) guild points, 182 (776) quest points, 167 (1547) achievement points and 500 (500) social points.';
+  assert(quests.line(q, score, 1000, hall));
+  assert(!quests.line(q, score, 2000, hall), 'nothing new in the same score');
+  assert.deepStrictEqual([q.points, q.total], [182, 776]);
+  assert(quests.line(q, 'You have completed the quest "Midnight Special", may it shine a light on you! ', 3000, hall));
+  assert(!quests.line(q, 'You have completed the quest "Midnight Special", may it shine a light on you!', 4000, hall));
+  assert(!quests.line(q, 'Bob tells you: You have completed the quest "Fibs"', 5000, hall));
+  assert.deepStrictEqual(q.done, [{ name: 'Midnight Special', when: 3000, place: 'grand hall' }]);
+  const a = quests.addNote(q, '  the clock is wrong ', hall, 6000), c = quests.addNote(q, 'no room known', null, 7000);
+  assert.deepStrictEqual([a.text, a.room, a.place, c.room, c.id], ['the clock is wrong', 'abc', 'grand hall', null, 2]);
+  assert.strictEqual(quests.addNote(q, '   ', hall, 8000), null);
+  const pinned = quests.addNote(quests.fresh(), 'x', { id: 'r', map: 1, x: 5, y: 6, name: 'n' }, 1);
+  assert.deepStrictEqual([pinned.map, pinned.x, pinned.y], [1, 5, 6]);
+  assert(quests.setNote(q, 1, true) && q.notes[0].solved && !quests.setNote(q, 9, true));
+  assert(quests.removeNote(q, 1) && !quests.removeNote(q, 1) && q.notes.length === 1);
+
+  const fs = require('fs'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dwc-quests-'));
+  fs.writeFileSync(path.join(dir, '2026-01-02.txt'), `10:00:00 You have completed the quest "Old One", may it shine a light on you!\n10:00:01 ${score}\n10:00:02 You have completed the quest "Midnight Special", may it shine a light on you!\n`);
+  const kept = quests.fresh();
+  quests.line(kept, 'You have completed the quest "Midnight Special", may it shine a light on you!', Date.now(), hall);
+  assert.strictEqual(quests.fromLogs(kept, dir), 1);
+  assert.deepStrictEqual(kept.done.map((d) => d.name), ['Old One', 'Midnight Special']);
+  assert.strictEqual(kept.points, 182);
+  assert.strictEqual(quests.fromLogs(kept, dir), 0);
+  assert.strictEqual(quests.fromLogs(kept, path.join(dir, 'none')), 0);
+
+  // "quests list completed": columns of names, which may be paged, ending at the prompt.
+  const header = 'You have completed the following quests:';
+  const rows = ["Accomplice             Bar Brawl Champion     Soft-Soled             Mother's Helper", 'Apprentice Tanner      Know-it-all            Old One                '];
+  const listed = quests.fresh();
+  quests.line(listed, header, 1, hall);
+  assert(quests.reading(listed));
+  assert(quests.line(listed, rows[0], 2, hall));
+  assert(quests.line(listed, '--- MORE From 1 to 2 of 3 (66%) - return to continue, h for help. ' + rows[1], 3, hall));
+  assert(!quests.line(listed, '>', 4, hall) && !quests.reading(listed));
+  assert(!quests.line(listed, 'Quillan', 5, hall), 'nothing is read after the prompt');
+  assert.deepStrictEqual(listed.done.map((d) => d.name), ['Accomplice', 'Bar Brawl Champion', 'Soft-Soled', "Mother's Helper", 'Apprentice Tanner', 'Know-it-all', 'Old One']);
+  assert.deepStrictEqual(listed.done[0], { name: 'Accomplice', when: null, place: '' });
+  // A dated mention later fills in the date without counting the quest twice.
+  assert.strictEqual(quests.fromLogs(listed, dir), 1);
+  assert.strictEqual(listed.done.length, 8);
+  assert(listed.done.find((d) => d.name === 'Old One').when > 0);
+  fs.writeFileSync(path.join(dir, '2026-01-03.txt'), `11:00:00 >>> quests list completed\n11:00:01 ${header}\n11:00:01 ${rows[0]}\n11:00:01 >\n11:00:02 Grand hall\n`);
+  const old = quests.fresh();
+  assert.strictEqual(quests.fromLogs(old, dir), 6);
+  assert(!old.done.some((d) => d.name === 'Grand hall'));
+
+  // "quests list uncompleted" replaces what was left, and finishing a quest takes it off.
+  const left = 'You have not yet completed the following quests:';
+  const going = quests.fresh();
+  quests.line(going, left, 1, hall);
+  assert(quests.line(going, 'Abuser of Bugs         Really, Really Nice    Onna Rocks!', 2, hall));
+  quests.end(going);
+  assert(!quests.reading(going) && !quests.line(going, 'Grand hall', 3, hall));
+  assert.deepStrictEqual(going.todo, ['Abuser of Bugs', 'Really, Really Nice', 'Onna Rocks!']);
+  assert(quests.line(going, 'You have completed the quest "Onna Rocks!", well done!', 4, hall));
+  assert.deepStrictEqual(going.todo, ['Abuser of Bugs', 'Really, Really Nice']);
+  quests.line(going, left, 5, hall);
+  quests.line(going, 'Azure', 6, hall);
+  assert.deepStrictEqual(going.todo, ['Azure']);
+  fs.writeFileSync(path.join(dir, '2026-01-04.txt'), `12:00:00 ${left}\n12:00:00 Old One      Azure\n12:00:00 >\n`);
+  const back = quests.fresh();
+  quests.fromLogs(back, dir);
+  assert.deepStrictEqual(back.todo, ['Azure'], 'what the logs show finished is not still to do');
+
+  // Asking the game about a quest: solutions only once done, hints only while not.
+  assert.strictEqual(quests.question(back, 'Old One', 'solution'), 'quests show solution for Old One');
+  assert.strictEqual(quests.question(back, 'Azure', 'solution'), null);
+  assert.strictEqual(quests.question(back, 'Old One', 'general'), null);
+  assert.strictEqual(quests.question(back, 'Azure', 'general'), 'quests show general hint for Azure');
+  assert.strictEqual(quests.question(back, 'Azure', 'all'), null);
+  quests.ask(back, 'Azure', 'general');
+  assert(quests.waiting(back));
+  for (const said of ['Look for something blue.', '[Ossie leaves Discworld]', '>']) assert(!quests.line(back, said, 1, hall));
+  assert(quests.end(back) && !quests.waiting(back) && !quests.end(back));
+  assert.strictEqual(back.answers.Azure.general, 'Look for something blue.');
+  assert.strictEqual(quests.question(back, 'Azure', 'general'), 'quests show next general hint for Azure');
+  quests.ask(back, 'Azure', 'general');
+  quests.line(back, 'Bluer than that.', 2, hall);
+  quests.end(back);
+  assert.strictEqual(back.answers.Azure.general, 'Look for something blue.\n\nBluer than that.');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 {
   const { since, upTo } = require('../lib/whatsnew');
   const now = require('../package.json').version;

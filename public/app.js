@@ -69,6 +69,8 @@ function mapOptions(maps) {
   const group = (label, list) => (list.length ? [el('optgroup', { label }, ...list.map(option))] : []);
   const groups = MAP_GROUPS.flatMap(([label, ids]) => {
     const found = ids.map((id) => left.get(id)).filter(Boolean);
+    // A city's buildings are listed with it.
+    found.push(...[...left.values()].filter((m) => ids.includes(m.city)));
     for (const m of found) left.delete(m.id);
     const lead = found[0]?.id === ids[0] ? found.shift() : null;
     return group(label, [...(lead ? [lead] : []), ...found.sort(byName)]);
@@ -280,7 +282,7 @@ const NOTICE = /^(?:> )*\[([A-Za-z][A-Za-z' -]{0,30}?) (enters|leaves) Discworld
 const players = new Map();
 let halfNotice = '';
 // A section of "qwho" ("47 Players: Ann bob ..."), and the total that ends it.
-const WHOLINE = /^\d+ (Creators?|Friends?|Players?|Liaisons?): (.+)$/;
+const WHOLINE = /^\d+ (Creators?|Play ?testers?|Friends?|Players?|Liaisons?): (.+)$/;
 const WHOEND = /^\d+ Players?, \d+ Total$/;
 const NAMES = /^(?:[A-Za-z][A-Za-z'-]*(?:\([A-Z]+\))?(?: |$))+$/;
 let who = null, wholeList = false;
@@ -300,7 +302,7 @@ function whoLine(line) {
   const names = section ? section[2] : who && NAMES.test(line) ? line : null;
   if (names) {
     if (section && !who) who = [];
-    const kind = section ? section[1].replace(/s$/, '').toLowerCase() : who[who.length - 1]?.kind;
+    const kind = section ? section[1].replace(/s$/, '').replace(' ', '').toLowerCase() : who[who.length - 1]?.kind;
     for (const word of names.split(/\s+/).filter(Boolean)) who.push({ name: word.replace(/\(.*$/, ''), kind });
     return false;
   }
@@ -588,7 +590,7 @@ $('#news').addEventListener('close', () => send({ t: 'seennews' }));
 
 // ---------------- mail ----------------
 // The window over the post office mailer. A letter you are writing is kept until it is sent.
-let mailView = { open: false, busy: false, list: [], message: null, error: '', sent: 0 };
+let mailView = { open: false, busy: false, list: [], folder: 'inbox', folders: [], message: null, error: '', sent: 0 };
 let writing = false, sentSeen = null;
 
 function showMail(next) {
@@ -606,9 +608,16 @@ function drawMail() {
   $('#mailinbox').hidden = writing;
   $('#mailform').hidden = !writing;
   $('#mailnew').hidden = writing;
+  const folders = v.folders || [];
+  $('#mailfolders').hidden = writing || folders.length < 2;
+  $('#mailfolders').replaceChildren(...folders.map((name) => {
+    const tab = el('button', { type: 'button', textContent: name, disabled: v.busy, className: name === v.folder ? 'on' : '' });
+    tab.onclick = () => send({ t: 'mail', do: 'folder', name });
+    return tab;
+  }));
   $('#mailsend').disabled = v.busy;
   $('#mailstatus').textContent = v.error || (v.busy ? 'Working at the counter...' : v.note
-    || (doomed ? `${doomed} marked for deletion, deleted when you close this window.` : v.open ? (v.list.length ? '' : 'Your inbox is empty.') : ''));
+    || (doomed ? `${doomed} marked for deletion, deleted when you close this window or change folder.` : v.open ? (v.list.length ? '' : `Your ${v.folder} is empty.`) : ''));
   $('#mailstatus').classList.toggle('danger', !!v.error);
   $('#maillist').replaceChildren(...[...v.list].reverse().map((m) => {
     const item = el('button', { type: 'button', disabled: v.busy, className: (m.unread ? 'unread ' : '') + (m.deleted ? 'deleted ' : '') + (v.message?.n === m.n ? 'on' : '') },
@@ -757,6 +766,7 @@ function drawUser() {
   drawAttacks();
   drawCompanion();
   drawTaxi();
+  drawQuests();
   // While Setup is open, leave what is being edited alone.
   if (!$('#setup').open) fillSetup();
   // Making and minding rings is a wizard's work, and only wizards and witches have spells of their
@@ -1002,8 +1012,9 @@ function dismiss() {
 
 let alerting = null, flashTimer = null;
 function showAlert(a) {
-  // A tell must not push a warning off the screen.
-  if (a.kind === 'tell' && alerting && alerting !== 'tell') return beep(520);
+  // A tell or a nudge must not push a warning off the screen.
+  const friendly = (kind) => kind === 'tell' || kind === 'nudge';
+  if (friendly(a.kind) && alerting && !friendly(alerting)) return beep(520);
   alerting = a.kind;
   const button = (label, line) => el('button', { textContent: label, onclick: () => { send({ t: 'input', line }); } });
   const buttons = [];
@@ -1016,7 +1027,7 @@ function showAlert(a) {
   $('#alert').hidden = false;
   document.title = '⚠ ' + a.title;
   if (a.kind === 'shield') pow();
-  else beep(a.kind === 'tell' ? 520 : 880);
+  else beep(friendly(a.kind) ? 520 : 880);
   // Blink the tab title until the window is looked at.
   clearInterval(flashTimer);
   let on = true;
@@ -1537,6 +1548,28 @@ function journeyed(part, a, b) {
   return to.some((k) => far.has(k));
 }
 
+// Where the Disc picture's ground does not suit what the maps of the towns show there.
+function groundPatches(sheet) {
+  const { disc } = sheet, out = [];
+  const patch = (x, y, reach, over, to) => out.push({ x: (x - disc.x) / disc.scale, y: (y - disc.y) / disc.scale, r: reach / disc.scale, over, to });
+  const KLATCH = 31;
+  // No town stands in the sea.
+  for (const p of sheet.parts.filter((q) => q.city)) patch(p.city.x, p.city.y, p.city.radius * 1.05, ['sea'], 'plain');
+  for (const p of sheet.parts.filter((q) => q.region)) {
+    const bare = p.id === KLATCH ? 'desert' : 'plain';
+    for (const r of p.data.rooms) patch(r[1], r[2], 24, ['sea'], bare);
+    // Klatch's towns stand in open sand.
+    for (const [, x, y] of p.data.towns || []) patch(x, y, 70, p.id === KLATCH ? ['mountain', 'forest'] : ['mountain'], bare);
+    for (const r of p.data.fields || []) patch(r[1], r[2], 26, ['plain', 'desert', 'forest', 'mountain', 'scrub'], 'field');
+    const open = p.data.rooms.filter((r) => MapStyle.OASIS.test(r[3]));
+    if (open.length) {
+      const mean = (i) => open.reduce((n, r) => n + r[i], 0) / open.length;
+      patch(mean(1), mean(2), 320, ['forest', 'mountain', 'scrub', 'plain', 'field'], 'desert');
+    }
+  }
+  return out;
+}
+
 // Every joined map on one sheet: each part's rooms, paths and names are moved to where they
 // belong on the Disc, and all the rooms are gathered into one list.
 async function loadSheet(sheet) {
@@ -1544,7 +1577,9 @@ async function loadSheet(sheet) {
     const data = await (await fetch('/api/map/' + p.id)).json();
     p.image = await picture(data.file);
     // A city is only shrunk, so its own river and gardens still fit; a region is bent.
-    if (!p.anchors) return void (p.data = data);
+    // A walled city's picture paints the roads and river outside it too. Here the region has those.
+    if (p.walled) data.walled = true;
+    if (!p.region) return void (p.data = data);
     // Gardens and water are read from the picture while the rooms still match it.
     MapStyle.scenery(data, p.image);
     p.data0 = data;
@@ -1559,33 +1594,135 @@ async function loadSheet(sheet) {
       const xs = out.map((q) => q[0]), ys = out.map((q) => q[1]);
       return { points: out, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
     });
+    p.streams = (data.streams || []).map((line) => line.map(([x, y]) => to(x, y)));
     const room = ([id, x, y, ...rest]) => [id, ...to(x, y), ...rest];
     const rooms = data.rooms.map(room), moved = new Map(rooms.map((r) => [r[0], r]));
     const same = (list) => (list || []).map((r) => moved.get(r[0]));
-    p.data = { ...data, rooms, scenery: null, journeys: null, trailed: true, parks: same(data.parks), ponds: same(data.ponds),
+    const words = (data.words || []).map((w) => { const [x, y] = to(w.x, w.y); return { ...w, x, y }; });
+    p.data = { ...data, rooms, words, ships: (data.ships || []).map((b) => to(...b)),
+      basins: (data.basins || []).map(([x1, y1, x2, y2]) => [...to(x1, y1), ...to(x2, y2)]), scenery: null, journeys: null, streams: null, trailed: true, parks: same(data.parks), ponds: same(data.ponds),
+      fields: same(data.fields),
       links: data.links.map(([x1, y1, x2, y2, kind]) => [...to(x1, y1), ...to(x2, y2), kind]),
-      towns: (data.towns || []).map(([name, x, y]) => [name, ...to(x, y)]) };
+      towns: (data.towns || []).map(([name, x, y]) => [name, ...to(x, y)]),
+      tags: (data.tags || []).map(([x, y, name]) => [...to(x, y), name]) };
   }));
-  sheet.rooms = sheet.parts.flatMap((p) => (p.anchors ? p.data.rooms
+  sheet.rooms = sheet.parts.flatMap((p) => (p.region ? p.data.rooms
     : p.data.rooms.map(([id, x, y, ...rest]) => [id, ...Warp.at(p, x, y), ...rest])));
   // The roads of the regions and those between maps, joined into one net so that they meet.
   // Magic ways and the like are only hinted at; walking still knows them all.
   const roads = [], doors = [], fixed = new Set(sheet.rooms.map((r) => String([r[1], r[2]])));
+  // Each city is fitted so that its gates sit where its region's picture draws them, within a few
+  // steps. What the picture puts there is moved onto the gate itself, so that roads meet it, and
+  // what the picture draws inside the city is left to the city.
+  const cities = sheet.parts.filter((p) => p.city);
+  const streets = new Set(cities.flatMap((p) => p.data.rooms.map((r) => String(Warp.at(p, r[1], r[2])))));
+  const under = ([x, y], share = 0.8) => cities.some((p) => Math.hypot(x - p.city.x, y - p.city.y) < p.city.radius * share);
+  const span = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  // [where the picture has it, the gate that goes there]
+  const moves = [];
+  for (const line of sheet.joins) {
+    const [a, b] = [line[0], line[line.length - 1]];
+    for (const [gate, there] of [[a, b], [b, a]]) {
+      if (line.length === 2 && streets.has(String(gate)) && !streets.has(String(there)) && span(gate, there) < 40) moves.push([there, gate]);
+    }
+  }
+  // A pinned city meets the region's own roads, so the straight ways out that its exits would
+  // draw beside them are left off. A road of the region's ending at such a way out goes onto it.
+  const pinned = new Set(cities.filter((p) => p.walled).flatMap((p) => p.data.rooms.map((r) => String(Warp.at(p, r[1], r[2])))));
+  const doubled = (line) => pinned.has(String(line[0])) || pinned.has(String(line[line.length - 1]));
+  for (const line of sheet.joins.filter(doubled)) {
+    for (const end of [line[0], line[line.length - 1]]) if (pinned.has(String(end))) moves.push([end, end]);
+  }
+  const gates = new Set(moves.map(([, gate]) => String(gate)));
+  const atGate = (point) => {
+    let best = null;
+    for (const [there, gate] of moves) {
+      const off = span(point, there);
+      if (off < 14 && (!best || off < best.off)) best = { off, gate };
+    }
+    return best ? best.gate : point;
+  };
+  // The pieces of a road that lie outside the cities.
+  const outside = (points) => {
+    const pieces = [[]];
+    for (const point of points.map(atGate)) {
+      const piece = pieces[pieces.length - 1];
+      if (under(point) && !gates.has(String(point))) pieces.push([]);
+      else if (String(point) !== String(piece[piece.length - 1])) piece.push(point);
+    }
+    return pieces.filter((piece) => piece.length > 1);
+  };
+  const lay = (line) => {
+    for (const piece of outside(line)) for (let i = 1; i < piece.length; i++) roads.push([...piece[i - 1], ...piece[i]]);
+  };
+  // A region's picture marks the ways into its cities. The city itself is there, so those marks,
+  // drawn at the region's far larger size, are left off.
+  const towns = new Set(cities.map((p) => p.id));
+  for (const p of sheet.parts.filter((q) => q.region)) {
+    p.data = { ...p.data, rooms: p.data.rooms.filter((r) => !towns.has(r[8]) && !under([r[1], r[2]], 1)) };
+    // Nor its words for what the city's own say, or a town's name a second time.
+    const named = new Set([...(p.data.towns || []).map(([name]) => name), ...cities.map((c) => c.name)].map((n) => n.toLowerCase()));
+    p.data.words = p.data.words.filter((w) => !under([w.x, w.y], 1) && !named.has(w.lines.join(' ').toLowerCase()));
+  }
   // A join that only repeats a region's own journey, on a slightly different line, is left out.
   const home = new Map(sheet.parts.filter((q) => q.data0).flatMap((q) => q.data0.rooms.map((r) => [String(Warp.at(q, r[1], r[2])), [q, [r[1], r[2]]]])));
   for (const line of sheet.joins) {
     const a = home.get(String(line[0])), b = home.get(String(line[line.length - 1]));
-    if (a && b && a[0] === b[0] && journeyed(a[0], a[1], b[1])) continue;
-    for (let i = 1; i < line.length; i++) roads.push([...line[i - 1], ...line[i]]);
+    if (doubled(line) || (a && b && a[0] === b[0] && journeyed(a[0], a[1], b[1]))) continue;
+    lay(line);
   }
-  for (const p of sheet.parts.filter((q) => q.anchors)) {
-    for (const l of p.data.links) if (l[4] !== 'journey') (l[4] === 'street' ? roads : doors).push(l);
+  for (const p of sheet.parts.filter((q) => q.region)) {
+    // No roads are ruled across the Oasis: it is open ground.
+    const open = new Set(p.data.rooms.filter((r) => MapStyle.OASIS.test(r[3])).map((r) => String([r[1], r[2]])));
+    // Nor between one patch of corn and the next: that would look like a town's worth of roads.
+    const sown = new Set((p.data.fields || []).map((r) => String([r[1], r[2]])));
+    for (const l of p.data.links) {
+      if (open.has(String([l[0], l[1]])) || open.has(String([l[2], l[3]]))) continue;
+      if (sown.has(String([l[0], l[1]])) && sown.has(String([l[2], l[3]]))) continue;
+      if (l[4] === 'street') lay([[l[0], l[1]], [l[2], l[3]]]);
+      else if (l[4] !== 'journey') doors.push(l);
+    }
   }
   const once = new Map(roads.map((l) => [[String([l[0], l[1]]), String([l[2], l[3]])].sort().join(' '), l]));
   sheet.trails = WorldArt.chain([...once.values()]).map((line) => WorldArt.pen(WorldArt.thin(line, fixed)));
-  sheet.trails.push(...sheet.parts.flatMap((p) => p.journeys || []));
+  sheet.trails.push(...sheet.parts.flatMap((p) => p.journeys || []).flatMap(({ points }) => outside(points)).map((points) => {
+    const xs = points.map((q) => q[0]), ys = points.map((q) => q[1]);
+    return { points, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  }));
   sheet.doorways = WorldArt.chain(doors).map((line) => WorldArt.pen(line));
-  sheet.ground = WorldArt.prepare(await picture(sheet.disc.file));
+  // The roads that reach a gate, to be drawn again over the city's ground.
+  const walls = cities.filter((p) => p.walled);
+  sheet.approaches = sheet.trails.filter((line) => line.points.some((point) => gates.has(String(point))
+    || walls.some(({ city }) => Math.hypot(point[0] - city.x, point[1] - city.y) < city.radius * 1.4)));
+  sheet.ground = WorldArt.prepare(await picture(sheet.disc.file), groundPatches(sheet));
+  // A walled city's own picture says where the river passes it, which the region's does only roughly:
+  // the region's river stops at the city's end of it and goes on as the city draws it.
+  for (const p of cities.filter((c) => c.river)) {
+    const path = p.river.map(([x, y]) => Warp.at(p, x, y)), [start] = path;
+    const by = ([x, y]) => x >= start[0] && Math.hypot(x - p.city.x, y - p.city.y) < p.city.radius * 3.5;
+    for (const region of sheet.parts.filter((q) => q.region && q.streams)) {
+      if (!region.streams.some((line) => line.some(by))) continue;
+      // Each line, cut into what is left of it clear of the city.
+      const pieces = region.streams.flatMap((line) => line.reduce((all, point) => {
+        if (by(point)) all.push([]);
+        else all[all.length - 1].push(point);
+        return all;
+      }, [[]])).filter((piece) => piece.length > 1);
+      let best = null;
+      for (const piece of pieces) {
+        for (const last of [true, false]) {
+          const end = piece[last ? piece.length - 1 : 0], far = Math.hypot(end[0] - start[0], end[1] - start[1]);
+          if (!best || far < best.far) best = { piece, last, far };
+        }
+      }
+      if (best) {
+        if (!best.last) best.piece.reverse();
+        best.piece.push(...path);
+      } else pieces.push(path);
+      region.streams = pieces;
+    }
+  }
+  if (sheet.ground) WorldArt.streams(sheet);
   sheet.waters = sheet.ground ? WorldArt.mouths(sheet) : [];
   const { disc } = sheet;
   // Where rooms and roads are, so no peak or tree is drawn over them.
@@ -1631,11 +1768,17 @@ async function loadMap(id) {
     data.gap ||= gapOf(data.rooms);
     if (view.redrawn) view.zoom = view.buildingZoom || Math.max(2, Math.min(6, 112 / data.gap));
   }
+  // A building cut from a city's picture is shown whole, with its way out.
+  if (data.span) {
+    const box = canvas.parentElement;
+    view.zoom = Math.max(1, Math.min(6, box.clientWidth / (data.span[0] + 50), box.clientHeight / (data.span[1] + 60)));
+  }
   view.byId = new Map(data.rooms.map((r) => [r[0], r]));
   $('#mapselect').value = id;
   const at = state.room && place(state.room.map, state.room.x, state.room.y);
-  view.x = at ? at.x : data.width / 2;
-  view.y = at ? at.y : data.height / 2;
+  // A building cut from a city's picture opens on its own corner of it.
+  view.x = at ? at.x : data.centre?.[0] ?? data.width / 2;
+  view.y = at ? at.y : data.centre?.[1] ?? data.height / 2;
   // The joined sheet opens showing all of it.
   if (id === 0) {
     const box = canvas.parentElement;
@@ -1893,6 +2036,8 @@ function draw() {
   if (view.selected) dot(view.selected, '#ff5040', 5);
   const at = state.room && place(state.room.map, state.room.x, state.room.y);
   if (at) { drawNearby(sx, sy, at); wizard(sx(at.x), sy(at.y)); }
+  // Over the top of you, so a note on the room you are standing in still shows.
+  for (const n of openNotes()) { const p = n.room && place(n.map, n.x, n.y); if (p) questMark(sx(p.x), sy(p.y)); }
 }
 
 function drawSheet(sx, sy, z, w, h, styled, plain) {
@@ -1902,7 +2047,7 @@ function drawSheet(sx, sy, z, w, h, styled, plain) {
   if (ground) WorldArt.draw(ctx, dx, dy, z * disc.scale, w, h, busy);
   const part = (p) => {
     if (sx(p.left) > w || sx(p.left + p.w) < 0 || sy(p.top) > h || sy(p.top + p.h) < 0) return;
-    const px = (x) => (p.anchors ? sx(x) : sx(x * p.scale + p.ox)), py = (y) => (p.anchors ? sy(y) : sy(y * p.scale + p.oy));
+    const px = (x) => (p.region ? sx(x) : sx(x * p.scale + p.ox)), py = (y) => (p.region ? sy(y) : sy(y * p.scale + p.oy));
     // Zoomed right out there is room for the names of lands, not of towns.
     p.data.quiet = z < 0.06;
     if (styled(p.data)) return MapStyle.draw(ctx, p.data, p.image, px, py, z * p.scale, w, h, true, 4);
@@ -1916,6 +2061,16 @@ function drawSheet(sx, sy, z, w, h, styled, plain) {
   for (const p of cities) {
     WorldArt.town(ctx, p.data.rooms, (x) => sx(x * p.scale + p.ox), (y) => sy(y * p.scale + p.oy), p.city.radius * z);
   }
+  // The built-up ground is painted over the ends of the roads: bring them on to the gates.
+  ctx.save();
+  ctx.beginPath();
+  for (const { city } of cities) {
+    ctx.moveTo(sx(city.x + city.radius * 1.6), sy(city.y));
+    ctx.arc(sx(city.x), sy(city.y), city.radius * 1.6 * z, 0, Math.PI * 2);
+  }
+  ctx.clip();
+  WorldArt.trails(ctx, view.data.approaches, [], sx, sy, z, w, h);
+  ctx.restore();
   WorldArt.waters(ctx, view.data.waters, sx, sy, z, z * disc.scale);
   cities.forEach(part);
   ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3;
@@ -1964,6 +2119,7 @@ async function details(id) {
   if (!d || view.selected !== id) return;
   const goods = [...d.sells, ...d.traded];
   $('#details').replaceChildren(
+    ...openNotes().filter((n) => n.room === id).map((n) => el('div', {}, el('b', { textContent: 'Your note: ' }), n.text)),
     ...(d.kind ? [el('div', {}, el('b', { textContent: [d.kind, d.icon].filter(Boolean).join(': ') }))] : []),
     ...(d.people.length ? [el('div', { textContent: 'Here: ' + d.people.join(', ') })] : []),
     ...(goods.length ? [el('table', {}, ...goods.map((g) => el('tr', {}, el('td', { textContent: g.item }), el('td', { textContent: g.price }))))] : []));
@@ -1983,11 +2139,12 @@ function showRoute(m) {
   const r = view.byId?.get(m.room);
   // A way into somewhere with its own map goes by that map's name, and can be looked into.
   const name = !r ? 'selected room' : r[8] && !r[6] ? r[7] : r[3];
-  const inner = r?.[8] ? [' ', el('button', { textContent: 'See inside', onclick: async () => {
+  const inner = r?.[8] ? [' ', el('button', { textContent: r[8] === view.data.city ? 'See outside' : 'See inside', onclick: async () => {
     view.indoors = view.data.id === 0; setFollow(false); await loadMap(r[8]);
     // Open on the room behind the door.
     const behind = view.byId?.get(r[0]);
-    if (behind) { view.x = behind[1]; view.y = behind[2]; draw(); }
+    // A page that fits its whole building stays as it is.
+    if (behind && !view.data.span) { view.x = behind[1]; view.y = behind[2]; draw(); }
   } })] : [];
   const walk = el('button', { textContent: 'Walk there', onclick: () => send({ t: 'walk', room: m.room }) });
   const marked = user.bookmarks[m.room] !== undefined;
@@ -2051,17 +2208,102 @@ function showResults(m) {
       ...(f.sells ? [el('br'), el('small', { textContent: 'Sells: ' + f.sells })] : [])),
       el('small', { textContent: f.steps === null ? '' : f.steps + ' moves' }),
       el('button', { type: 'button', textContent: 'Walk', title: 'Walk there now', onclick: (e) => { e.stopPropagation(); send({ t: 'walk', room: f.room }); } }));
-    row.onclick = async () => {
-      setFollow(false);
-      const target = maps.find((x) => x.name === f.area);
-      if (target && !place(target.id, 0, 0)) await loadMap(target.id);
-      const r = view.byId?.get(f.room);
-      if (r) { view.x = r[1]; view.y = r[2]; }
-      select(f.room, f.where);
-    };
+    row.onclick = () => showRoom(f.room, maps.find((x) => x.name === f.area)?.id, f.where);
     return row;
   }) : [el('p', { textContent: 'Nothing found. Use at least two letters.' })]));
 }
+
+// "at" is where the room is on its own map, for when the sheet in view does not list it.
+async function showRoom(id, map, label, at) {
+  setFollow(false);
+  if (map != null && !place(map, 0, 0)) await loadMap(map);
+  const r = view.byId?.get(id);
+  const spot = r ? { x: r[1], y: r[2] } : at && at.x != null && place(map, at.x, at.y);
+  if (spot) { view.x = spot.x; view.y = spot.y; }
+  select(id, label);
+}
+
+// ---------------- quests ----------------
+const openNotes = () => (user?.quests?.notes || []).filter((n) => !n.solved);
+const day = (when) => new Date(when).toLocaleDateString();
+
+// A question mark on a slip of parchment, above and to the right of the room, clear of your figure.
+function questMark(x, y) {
+  ctx.save();
+  ctx.fillStyle = '#f6eccd'; ctx.strokeStyle = '#8a2f1a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x + 17, y - 20, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8a2f1a'; ctx.font = 'bold 12px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('?', x + 17, y - 19.5);
+  ctx.restore();
+}
+
+const HINTS = [['general', 'Hint'], ['location', 'Where'], ['item', 'Item'], ['npc', 'Who']];
+// Which quests are open, so that an answer arriving does not shut them.
+const openQuests = new Set();
+function drawQuests() {
+  const q = user?.quests;
+  if (!q) return;
+  const known = q.points !== null && q.total > 0;
+  $('#questpoints').textContent = known ? `${q.points} of ${q.total} quest points` : 'Check score to see your quest points.';
+  $('#questbar').hidden = !known;
+  if (known) $('#questbar').value = q.points / q.total;
+
+  const button = (text, onclick, title = '') => el('button', { type: 'button', textContent: text, title, onclick });
+  const row = (n) => el('div', { className: 'row' + (n.solved ? ' solved' : '') },
+    el('span', { className: 'name' }, n.text, el('br'), el('small', { textContent: [n.place || 'No place', day(n.when)].join(' · ') })),
+    ...(n.room && !n.solved ? [button('Map', () => showRoom(n.room, n.map, n.place, n), 'Show the room on the map'),
+      button('Walk', () => send({ t: 'walk', room: n.room }), 'Walk there now')] : []),
+    button(n.solved ? '↺' : '✓', () => send({ t: 'quest', do: 'solved', id: n.id, solved: !n.solved }), n.solved ? 'Open it again' : 'Done with this'),
+    button('✕', () => { if (confirm('Remove this note?')) send({ t: 'quest', do: 'remove', id: n.id }); }, 'Remove'));
+  const notes = [...q.notes].sort((a, b) => a.solved - b.solved || b.when - a.when);
+  $('#questnotes').replaceChildren(...(notes.length ? notes.map(row)
+    : [el('p', { textContent: 'Noticed something odd? Write it down and it is pinned to the room you are in.' })]));
+
+  const ask = (name, kind) => send({ t: 'quest', do: 'show', name, kind });
+  const words = (text) => el('div', { className: 'answer', textContent: text });
+  // A quest opens to what the game has said about it. Opening a finished one asks for its solution.
+  const quest = (name, when, said, body, onopen) => {
+    const summary = el('summary', { onclick: () => { if (!box.open) onopen?.(); } }, name, ...(when ? [el('small', { textContent: when })] : []));
+    const box = el('details', { className: 'quest', ontoggle: () => openQuests[box.open ? 'add' : 'delete'](name) }, summary, ...body);
+    box.open = openQuests.has(name);
+    return box;
+  };
+  const answers = (name) => (q.answers && Object.hasOwn(q.answers, name) ? q.answers[name] : {});
+
+  const todo = [...(q.todo || [])].sort((a, b) => a.localeCompare(b));
+  $('#questtodocount').textContent = todo.length ? `Still to do (${todo.length})` : 'Still to do';
+  $('#questtodo').replaceChildren(...(todo.length ? todo.map((name) => {
+    const said = answers(name);
+    return quest(name, '', said, [
+      el('div', { className: 'tools' }, ...HINTS.map(([kind, label]) => button(said[kind] ? `${label}: another` : label,
+        () => ask(name, kind), `Asks the game for ${said[kind] ? 'the next' : 'a'} ${kind} hint`))),
+      ...HINTS.filter(([kind]) => said[kind]).flatMap(([kind, label]) => [el('b', { textContent: label }), words(said[kind])]),
+    ]);
+  })
+    : [el('p', { textContent: 'Get your quest lists to see what is left.' })]));
+
+  // Newest first. Those known only from the game's list have no date, and follow by name.
+  const done = [...q.done].sort((a, b) => (b.when || 0) - (a.when || 0) || a.name.localeCompare(b.name));
+  $('#questcount').textContent = done.length ? `Done (${done.length})` : 'Done';
+  $('#questdone').replaceChildren(...(done.length ? done.map((d) => {
+    const said = answers(d.name).solution;
+    return quest(d.name, d.when ? [day(d.when), d.place].filter(Boolean).join(' · ') : '', said, said
+      ? [words(said), button('Ask again', () => ask(d.name, 'solution'), 'Asks the game for the solution again')]
+      : [button('Show the solution', () => ask(d.name, 'solution'), `Sends: quests show solution for ${d.name}`)],
+      said ? null : () => ask(d.name, 'solution'));
+  })
+    : [el('p', { textContent: 'Quests are listed here as you complete them.' })]));
+}
+$('#questscore').onclick = () => send({ t: 'quest', do: 'score' });
+$('#questlist').onclick = () => send({ t: 'quest', do: 'list' });
+$('#questlogs').onclick = () => send({ t: 'quest', do: 'logs' });
+$('#questform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('#questnote').value.trim();
+  if (!text) return;
+  send({ t: 'quest', do: 'note', text });
+  $('#questnote').value = '';
+});
 
 // ---------------- controls ----------------
 const history = [];
@@ -2140,7 +2382,13 @@ document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click
   if (b.dataset.tab === 'skills') drawSkills();
 }));
 $('#connect').onclick = () => send({ t: state.connected ? 'disconnect' : 'connect' });
-$('#stop').onclick = () => send({ t: 'stop' });
+// Stopping also rubs out the path drawn to wherever you had picked.
+$('#stop').onclick = () => {
+  send({ t: 'stop' });
+  view.selected = null; view.route = [];
+  $('#pick').textContent = state.room ? 'You are in: ' + state.room.name : 'Click a room to select it. Double-click to walk there.';
+  draw();
+};
 $('#zoomin').onclick = () => zoom(1.25);
 $('#zoomout').onclick = () => zoom(0.8);
 $('#follow').onclick = () => setFollow(!view.follow);
