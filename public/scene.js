@@ -55,6 +55,45 @@ const Scene = (() => {
     pedestal: () => { box(-13, -5, 26, 5, '#c8c0ae'); box(-8, -30, 16, 25, '#d8d2c2'); box(-13, -35, 26, 6, '#e4ded0'); for (const [x, y] of [[-4, -24], [3, -18], [-1, -11], [4, -28], [-5, -15]]) dot(x, y, 2.1, '#2a54a0'); },
   };
 
+  // Things most often seen lying about.
+  Object.assign(DRAW, {
+    mug: (seed, name) => {
+      const mugs = /\bmugs\b/i.test(name) ? [-9, 7] : [-1];
+      for (const x of mugs) {
+        ctx.strokeStyle = '#b86a42'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(x + 7, -8, 4, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+        box(x - 7, -15, 14, 15, '#c87850'); box(x - 7, -15, 14, 3, '#d89068');
+        if (/coffee|tea|klatchian/i.test(name)) { box(x - 5.5, -15, 11, 2, '#3a2012'); dot(x - 1, -20, 2.2, 'rgba(230,230,235,.5)'); dot(x + 2, -25, 2.8, 'rgba(230,230,235,.3)'); }
+      }
+    },
+    bucket: () => {
+      ctx.strokeStyle = '#8a8e96'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -18, 11, Math.PI, 0); ctx.stroke();
+      poly('#9aa0aa', -12, -18, 12, -18, 8, 0, -8, 0); box(-13, -20, 26, 3, '#c0c6d0'); box(-9, -5, 18, 2, '#6a707a'); box(-7, -16, 3, 11, 'rgba(255,255,255,.3)');
+    },
+    butt: () => { poly('#eee8da', -11, -3, 4, -7, 6, -3, -9, 1); poly('#c89048', 4, -7, 11, -9, 13, -5, 6, -3); dot(-11, -1, 2.2, '#4a4440'); dot(-11.5, -1.5, 0.9, '#d8601c'); dot(-13, -8, 2, 'rgba(200,200,210,.4)'); dot(-12, -13, 2.8, 'rgba(200,200,210,.25)'); },
+    shard: () => { poly('rgba(160,220,235,.85)', -9, -2, -2, -20, 4, -7, 9, 0); poly('rgba(220,245,255,.9)', -2, -20, 1, -8, -6, -5); poly('rgba(160,220,235,.7)', 7, -3, 14, -11, 13, -1); },
+    feather: () => { poly('#e8e2d4', -13, -2, -8, -10, 3, -17, 14, -18, 9, -10, -2, -3); ctx.strokeStyle = '#8a7a60'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-17, 0); ctx.quadraticCurveTo(-2, -8, 14, -18); ctx.stroke(); for (const x of [-6, -1, 4]) { ctx.beginPath(); ctx.moveTo(x, -x * 0.5 - 10); ctx.lineTo(x + 2, -x * 0.5 - 6); ctx.stroke(); } },
+    ladder: () => { poly('#8a6238', -14, 0, -5, -38, -2, -38, -10, 0); poly('#7a5230', 14, 0, 5, -38, 2, -38, 10, 0); box(-7, -40, 14, 4, '#a07a46'); for (const [y, half] of [[-30, 7], [-20, 9], [-10, 11]]) box(-half, y, half * 2, 3, '#a07a46'); },
+    cutlass: () => { ctx.fillStyle = '#d8dde6'; ctx.beginPath(); ctx.moveTo(-7, -10); ctx.quadraticCurveTo(8, -26, 20, -27); ctx.quadraticCurveTo(12, -14, -4, -5); ctx.closePath(); ctx.fill(); poly('#c9a23a', -10, -15, -6, -16, 1, -3, -3, -1); poly('#5a3d22', -16, -3, -8, -10, -5, -6, -13, 1); },
+    rapier: () => { poly('#dfe4ee', -8, -9, 21, -30, 22, -29, -6, -6); ctx.strokeStyle = '#c9a23a'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(-9, -7, 5.5, 0, Math.PI * 2); ctx.stroke(); poly('#5a3d22', -18, -2, -12, -7, -10, -4, -16, 1); },
+    trousers: (seed, name) => {
+      const c = /black/i.test(name) ? '#2e2c34' : /leather/i.test(name) ? '#8a5a30' : /blue/i.test(name) ? '#3a5a8a' : '#7a6a4a';
+      poly(c, -10, -24, 10, -24, 14, 0, 4, 0, 0, -14, -4, 0, -14, 0); box(-10, -24, 20, 3.5, '#4a3018'); box(-2, -24, 4, 3.5, '#e8c050');
+      if (/torn/i.test(name)) { poly('#8a6a44', 5, -3, 7, -9, 9, -3); poly('#8a6a44', -11, -2, -9, -7, -7, -2); }
+    },
+    boots: (seed, name) => {
+      const c = /black/i.test(name) ? '#2a2830' : '#7a4a28', top = /boot/i.test(name) ? -20 : -10;
+      for (const x of [-11, 3]) { poly(c, x, top, x + 7, top, x + 7, -7, x + 13, -5, x + 13, 0, x, 0); box(x, -2, 13, 2, '#1c140c'); box(x, top, 7, 2, '#c89a60'); }
+    },
+    head: () => { ctx.fillStyle = '#7a2a2a'; ctx.beginPath(); ctx.ellipse(1, -2, 13, 4, 0, 0, Math.PI * 2); ctx.fill(); dot(0, -11, 10, '#d8b094'); poly('#5a3a24', -10, -12, -8, -22, 2, -23, 10, -17, 4, -18, -4, -16); ctx.strokeStyle = '#3a2018'; ctx.lineWidth = 1.2; for (const x of [-4, 4]) for (const d of [-1.6, 1.6]) { ctx.beginPath(); ctx.moveTo(x - 1.8, -11 - d); ctx.lineTo(x + 1.8, -11 + d); ctx.stroke(); } box(-3, -5.5, 6, 1.4, '#3a2018'); },
+    clock: () => { box(-9, -34, 18, 34, '#6a4428'); box(-12, -3, 24, 3, '#4a3018'); box(-6, -24, 12, 17, '#3a2412'); box(-1, -23, 2, 11, '#e8c050'); dot(0, -12, 3.6, '#e8c050'); dot(0, -41, 13, '#8a6238'); dot(0, -41, 10, '#f4ecd8'); for (let a = 0; a < 12; a++) dot(Math.cos(a * Math.PI / 6) * 7.8, -41 + Math.sin(a * Math.PI / 6) * 7.8, 0.8, '#3a2a18'); ctx.strokeStyle = '#201408'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(0, -41); ctx.lineTo(5, -38); ctx.stroke(); },
+    plaque: (seed, name) => {
+      const [metal, shine] = /silver|steel/i.test(name) ? ['#9aa2b0', '#d8dee8'] : /gold|brass/i.test(name) ? ['#c9a23a', '#f2d878'] : ['#9a6a34', '#d8a860'];
+      post(20); box(-16, -40, 32, 22, metal); box(-14, -38, 28, 18, shine); box(-12.5, -36.5, 25, 15, metal);
+      for (const y of [-33, -29, -25]) box(-9, y, y === -25 ? 11 : 18, 1.6, shine);
+      for (const x of [-14, 14]) for (const y of [-38, -20]) dot(x, y, 1, '#4a3418');
+    },
+  });
+
   // Furniture and fittings have their own pictures; the first one named wins.
   const post = (h) => box(-2, -h, 4, h, '#5a3d22');
   Object.assign(DRAW, {
@@ -153,15 +192,20 @@ const Scene = (() => {
     plate: () => { box(-13, -30, 26, 15, '#2c3a6a'); box(-11, -28, 22, 11, '#e8e4d4'); box(-7, -26, 3, 7, '#2c3a6a'); box(-1, -26, 6, 2, '#2c3a6a'); box(3, -26, 2, 7, '#2c3a6a'); dot(-11, -22.5, 1, '#888'); dot(11, -22.5, 1, '#888'); },
     hatsign: (seed, name) => { const c = /red/i.test(name) ? '#b8302a' : /blue/i.test(name) ? '#2c4a8a' : '#4a3a5a'; box(-18, -48, 30, 3, '#3a3a42'); box(-18, -52, 3, 14, '#3a3a42'); box(2, -45, 1.5, 9, '#3a3a42'); box(-9, -36, 22, 14, c); box(-14, -23, 32, 4, c); box(-9, -27, 22, 3, '#e8c050'); },
   });
-  const HUNG_UP = [['plate', /\bnumberplate\b/i], ['lanterns', /\blanterns\b/i], ['hatsign', /\bhat$/i]];
-  const FIXTURES = [['geraniums', /geranium|flower ?pot|planter/], ['pedestal', /pedestal/], ['paper', /handbill|leaflet/], ['hogswatch', /hogswatch tree/], ['torch', /\btorch(es)?\b/], ['packet', /\bpackets?\b|\bparcels?\b/], ['sprig', /\bsprig\b|mistletoe|\bholly\b/], ['hands', /dead hands/], ['pillory', /pillory/], ['bench', /bench/], ['sign', /sign|notice ?board|\bboard\b/], ['notice', /notice|\bnote\b|plaque/], ['pole', /\bpole\b/], ['stall', /stall|\bbooth\b/],
+  const HUNG_UP = [['plate', /\bnumberplate\b/i], ['lanterns', /\blanterns\b/i], ['hatsign', /\bhat$/i], ['notice', /\bposter$/i]];
+  // Clothes and blades that have pictures of their own.
+  const WARES = [['trousers', /trousers?\b|breeches|pantaloons/i], ['boots', /\bboots?\b|\bshoes?\b/i], ['cutlass', /cutlass|scimitar|sabre/i], ['rapier', /rapier/i]];
+  const FIXTURES = [...WARES, ['mug', /\bmugs?\b/], ['bucket', /bucket/], ['butt', /cigarette butt|cigar butt/], ['shard', /\bshard/], ['feather', /feather$/], ['ladder', /ladder/],
+    ['tortoise', /(?:tortoise|turtle)s?$/], ['head', /^(?:severed )?head of\b/], ['clock', /clock\b/], ['plaque', /plaque/], ['geraniums', /geranium|flower ?pot|planter/], ['pedestal', /pedestal/], ['paper', /handbill|leaflet/], ['hogswatch', /hogswatch tree/], ['torch', /\btorch(es)?\b/], ['packet', /\bpackets?\b|\bparcels?\b(?! counter)/], ['sprig', /\bsprig\b|mistletoe|\bholly\b/], ['hands', /dead hands/], ['pillory', /pillory/], ['bench', /bench/], ['sign', /sign|notice ?board|\bboard\b/], ['notice', /notice|\bnote\b|poster/], ['pole', /\bpole\b/], ['stall', /stall|\bbooth\b/],
     ['statue', /statue/], ['lantern', /lantern/], ['lamp', /\blamp|streetlight/], ['brazier', /brazier/], ['table', /\btable|\bdesk/], ['chair', /chair/], ['door', /\bdoor/],
     ['fountain', /fountain/], ['tree', /\btree|\bbush/], ['barrel', /barrel/], ['altar', /altar/], ['shelf', /shelf|bookcase/], ['counter', /counter/],
-    ['fireplace', /fireplace/], ['well', /\bwell\b/], ['cart', /\bcart\b/], ['abacus', /abacus/]];
+    ['fireplace', /fireplace/], ['well', /\bwell\b(?!-)/], ['cart', /\bcart\b/], ['abacus', /abacus/]];
   function picture(t) {
     if (t.kind !== 'player' && BALANCE.test(t.name)) return 'balance';
     const hung = (t.kind === 'person' || t.kind === 'scenery') && HUNG_UP.find(([, re]) => re.test(t.name));
     if (hung) return hung[0];
+    if (t.kind === 'clothing' || t.kind === 'weapon') return WARES.find(([, re]) => re.test(t.name))?.[0] || t.kind;
+    if (t.kind === 'item' && /\bsoldier$/i.test(t.name)) return 'guard';
     if (t.kind !== 'scenery' && t.kind !== 'item') return t.kind;
     const low = t.name.toLowerCase();
     let best = t.kind, at = Infinity;

@@ -480,19 +480,21 @@ const Scenery = (() => {
     const run = ends.length ? ends : [[0, cy], [w, cy]];
     ctx.lineCap = 'butt';
     for (const [extra, colour] of [[8, edge], [0, fill]]) {
+      // The round middle first, so that the roads are left as the current path for the stones.
+      dot(cx, cy, (width + extra) / 2, colour);
       ctx.strokeStyle = colour; ctx.lineWidth = width + extra;
       ctx.beginPath();
       for (const [x, y] of run) { ctx.moveTo(cx, cy); ctx.lineTo(x, y); }
       ctx.stroke();
-      dot(cx, cy, (width + extra) / 2, colour);
     }
     return run;
   }
   const oval = (x, y, rx, ry, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
   // The road is still the current path while the stones are chosen; drawing one replaces it.
   const cobbles = (w, h) => {
-    const stones = [];
-    scatter(w, h, 14, (x, y, n) => { if (ctx.isPointInStroke(x, y)) stones.push([x, y, n]); });
+    const stones = [], t = ctx.getTransform();
+    // The test is made in screen dots, so a scaled display has to be allowed for.
+    scatter(w, h, 14, (x, y, n) => { if (ctx.isPointInStroke(x * t.a + t.e, y * t.d + t.f)) stones.push([x, y, n]); });
     for (const [x, y, n] of stones) {
       oval(x, y + 1, 6.4 + (n % 3) * 0.6, 4.6, 'rgba(0,0,0,.24)');
       oval(x, y, 6 + (n % 3) * 0.6, 4.2, ['rgba(255,240,215,.14)', 'rgba(0,0,0,.05)', 'rgba(255,240,215,.07)'][n % 3]);
@@ -559,7 +561,13 @@ const Scenery = (() => {
     path: (w, h, e) => { grass(w, h, '#4d6b3c', '#5c7d48'); ways(w, h, e, 58, '#7a6440', '#a88a5a'); scatter(w, h, 21, (x, y) => { if (ctx.isPointInStroke(x, y)) box(x, y, 4, 3, '#8a7048'); }); },
     open: (w, h, e) => { grass(w, h, '#4d6b3c', '#5c7d48'); ways(w, h, e, 40, '#6a6a40', '#8a8458'); },
     park: (w, h, e) => {
-      grass(w, h, '#4f7a38', '#66944a'); ways(w, h, e, 48, '#b0a078', '#cbbb90');
+      grass(w, h, '#4f7a38', '#66944a');
+      // Mown stripes, a clipped hedge at the back that the paths cut through, and daisies.
+      for (let x = 0; x < w; x += 96) box(x, 0, 48, h, 'rgba(230,255,190,.05)');
+      for (let x = 8; x < w; x += 17) { dot(x, 16, 12, '#2f5428'); dot(x + 3, 13, 7, '#3e6c32'); }
+      scatter(w, h, 61, (x, y, n) => { if (n % 3) return; for (const [dx, dy] of [[0, 0], [7, 3], [3, -6]]) { dot(x + dx, y + dy, 2.2, '#f4f4e8'); dot(x + dx, y + dy, 0.9, '#ffd45a'); } });
+      ways(w, h, e, 48, '#b0a078', '#cbbb90');
+      scatter(w, h, 13, (x, y, n) => { const t = ctx.getTransform(); if (n % 4 === 0 && ctx.isPointInStroke(x * t.a + t.e, y * t.d + t.f)) dot(x, y, 1.6, n % 8 ? 'rgba(110,90,50,.45)' : 'rgba(255,250,230,.5)'); });
     },
     forest: (w, h, e) => {
       grass(w, h, '#2f4a28', '#3f5c34'); ways(w, h, e, 44, '#4a3c24', '#6a5836');

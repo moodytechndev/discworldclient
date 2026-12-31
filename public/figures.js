@@ -8,7 +8,7 @@ const Figures = (() => {
   // Who someone is, told by the words of their name.
   const ROLES = [
     ['assassin', /assassin|ninja/], ['birdwatcher', /bird ?watcher/], ['scribe', /\bscribe\b/], ['shopper', /\bshoppers?\b/], ['manager', /manager|executive/],
-    ['skeleton', /skeleton/], ['gnoll', /gnoll/], ['samurai', /samurai/], ['sensei', /sensei/], ['ronin', /ronin/], ['actor', /\bnoh\b|\bactor\b/],
+    ['skeleton', /skeleton/], ['gnoll', /gnoll/], ['zombie', /zombie/], ['samurai', /samurai/], ['sensei', /sensei/], ['ronin', /ronin/], ['actor', /\bnoh\b|\bactor\b/],
     ['poet', /\bpoet\b/], ['calligrapher', /calligrapher/], ['mandarin', /(?:fang|hong|mcsweeney|tang|sung) noble|mandarin/], ['pirate', /buccaneer|pirate/], ['bandit', /bandit/], ['thug', /strongarm|\bthug\b/],
     ['docker', /docker|stevedore|\bporter\b/], ['druid', /druid/], ['crone', /\bcrone\b|\bhag\b/], ['hunter', /\bhunt(?:er|ress)\b/], ['smith', /weaponsmith|blacksmith|armou?rer|weestone/], ['postman', /postman|postwoman/],
     ['burner', /charcoal|chimney ?sweep/], ['highwayman', /highwayman/], ['pious', /pietist|pious|evangelist/], ['apprentice', /apprentice/], ['youth', /teenager|youth/], ['sailor', /sailor|helmsman|captain of the ship|bosun|boatswain|bargee/], ['thief', /thief|burglar|footpad|mugger|pickpocket/],
@@ -112,6 +112,7 @@ const Figures = (() => {
     o.thin = /\bthin\b|skinny/i.test(name);
     o.size = /\bshort\b|young|little/i.test(name) ? 0.86 : /\btall\b/i.test(name) ? 1.12 : 1;
     Object.assign(o, {
+      zombie: { skin: '#98b084', coat: /black/i.test(name) ? '#2e2c2a' : '#5c5446', hair: '#3a3a30', smirk: true, belt: false, beard: undefined },
       samurai: { coat: '#8a2a2a', hat: 'kabuto', held: 'katana', legs: '#24222c', beard: undefined },
       sensei: { coat: '#d8d0bc', skirt: true, topknot: true, moustache: '#c8c8cc', hair: '#b8b8c0', held: 'staff', beard: undefined },
       ronin: { coat: '#4a4640', hat: 'kasa', held: 'katana', belt: false, legs: '#2e2a26' },
@@ -193,6 +194,68 @@ const Figures = (() => {
     for (const x of [-2.4, 2.4]) poly('#f4ecd8', x - 1, -31, x, -28.5, x + 1, -31);
   }
 
+  // A wading bird with a long curved beak; its name gives the colour.
+  function ibis({ oval, dot, poly, line, curve }, seed, name) {
+    const [body, neck] = [[/white/i, ['#f2f0e8', '#3a3438']], [/glossy/i, ['#5a3452', '#6a3a4a']], [/puna/i, ['#4e2c3a', '#6a3440']],
+      [/plumbeous/i, ['#6c7688', '#8a94a4']], [/buff-necked/i, ['#4c545c', '#dcac62']], [/green/i, ['#2f5c46', '#3c7056']],
+      [/wattled/i, ['#565048', '#6e665a']], [/whispering/i, ['#8e9eae', '#aab8c4']]].find(([re]) => re.test(name))?.[1] || ['#eeeae0', '#3a3438'];
+    for (const [x, knee] of [[-3, -5], [3, 1]]) line('#c0503c', 1.7, x, -15, knee, -8, x + 1, -1, x + 5, -1);
+    poly(Art.tone(body, -0.3), -7, -20, -20, -13, -8, -13);
+    oval(-1, -19, 11, 7.5, body, -0.28); oval(-3, -18.5, 7.5, 4, Art.tone(body, -0.16), -0.4);
+    line(neck, 4.2, 6, -22, 11, -28, 9, -34, 11, -38); dot(12, -39, 4.2, neck);
+    line('#c8a040', 2.4, 15, -40, 20, -37, 23, -32, 24, -27);
+    dot(13, -40, 1.5, '#fff'); dot(13.3, -40, 0.9, '#140c08');
+    if (/wattled/i.test(name)) curve('#d86a5a', 11, -35, 9, -28, 12, -28, 15, -30, 13, -36, 12, -35, 11, -35);
+    if (/glossy|green/i.test(name)) for (const [x, y] of [[-5, -21], [0, -17], [3, -22]]) dot(x, y, 1.1, '#8ad8b0');
+  }
+
+  function insect({ oval, dot, line }) {
+    for (const s of [-1, 1]) for (const [x, to] of [[-6, -12], [0, 0], [6, 12]]) line('#3a2010', 1.4, x, -8, x + s * 2, -8 + s * 7, to, -8 + s * 9);
+    oval(-2, -8, 11, 6.5, '#7a4422'); line('#4a2810', 1, -13, -8, 6, -8); oval(-5, -10.5, 5, 2, 'rgba(255,220,170,.35)');
+    oval(9, -8, 4.6, 4.4, '#5a3018'); dot(13, -8, 2.6, '#3a2010');
+    line('#3a2010', 0.9, 14, -9.5, 19, -16, 25, -17); line('#3a2010', 0.9, 14, -6.5, 20, -2, 25, -3);
+  }
+
+  function cabbage({ oval, line, curve }) {
+    curve('#4c7a34', -17, -5, -22, -22, -7, -20, 0, -25, 8, -20, 22, -23, 17, -5, 0, 4, -17, -5);
+    oval(0, -13, 13, 12, '#6c9c46'); oval(-1, -15, 9.5, 9.5, '#8abc5c'); oval(1, -17, 6, 6.2, '#a8d478');
+    for (const [x, y] of [[-11, -16], [11, -16], [-7, -5], [7, -5]]) line('#cfe8a8', 0.9, 0, -8, x * 0.6, (y - 8) / 2, x, y);
+    line('#cfe8a8', 0.9, 0, -8, 1, -21);
+  }
+
+  function tortoise({ oval, dot, line, curve }, seed, name) {
+    const shell = /green/i.test(name) ? '#2e5a34' : '#6a5a34', skin = '#8a9a58';
+    for (const x of [-10, 9]) oval(x, -3.5, 4.6, 4, skin);
+    curve(skin, 11, -7, 17, -19, 23, -17, 26, -11, 19, -9, 15, -5, 11, -7);
+    dot(21, -14, 1.5, '#140c08');
+    curve(shell, -18, -7, -16, -27, 0, -27, 16, -27, 16, -7, 0, -3, -18, -7);
+    line(Art.tone(shell, 0.28), 1.1, -12, -10, -8, -19, 0, -22, 8, -19, 12, -10);
+    line(Art.tone(shell, 0.28), 1.1, -8, -19, -3, -9, 3, -9, 8, -19); line(Art.tone(shell, 0.28), 1.1, -3, -9, -4, -5);
+    line(Art.tone(shell, -0.35), 2.4, -17, -7, 0, -4.5, 15, -7);
+    oval(-20, -5, 3, 1.6, skin);
+  }
+
+  function alligator({ oval, dot, poly, line, curve }) {
+    const hide = '#4a6a34';
+    curve(hide, -8, -12, -24, -14, -32, -2, -20, -5, -8, -5, -8, -8, -8, -12);
+    for (const x of [-9, 7]) { line(hide, 4, x, -8, x - 2, -1.5, x + 3, -1.5); }
+    oval(-1, -10, 14, 7, hide); oval(0, -7.5, 11, 3, '#b8b878');
+    for (let x = -16; x <= 8; x += 6) poly('#2e4a22', x, -16, x + 3, -20, x + 5, -16);
+    poly(hide, 8, -18, 31, -15, 31, -11, 10, -8); poly(hide, 10, -8, 29, -6, 28, -3, 9, -4); poly('#8a2a2a', 11, -10, 30, -11, 29, -6, 11, -8);
+    for (let x = 14; x <= 28; x += 4) { poly('#f8f4e4', x, -11, x + 1.6, -8, x + 3, -11); poly('#f8f4e4', x + 1, -6.5, x + 2.4, -9, x + 3.6, -6.5); }
+    dot(12, -18, 3.2, hide); dot(13, -19, 1.8, '#ffd040'); dot(13.3, -19, 0.8, '#140c08'); dot(29, -15, 1, '#140c08');
+  }
+
+  // The stands that papers and such are sold from.
+  function newsbox({ box, poly, line, dot }, seed, name) {
+    const paint = /green/i.test(name) ? '#2f6a44' : /daily/i.test(name) ? '#2c4a7a' : '#7a3a34';
+    for (const x of [-11, 8]) box(x, -8, 3, 8, '#3a3a42');
+    box(-14, -36, 28, 29, paint); poly(Art.tone(paint, 0.25), -16, -36, -11, -42, 11, -42, 16, -36);
+    box(-10, -32, 20, 13, '#efe8d4'); box(-8, -30, 16, 3, '#2a2420');
+    for (const y of [-25, -22.5]) line('#6a6258', 0.9, -8, y, 8, y);
+    box(-7, -15, 14, 2.4, '#140f0c'); dot(9, -11, 1.6, '#e8c050');
+  }
+
   // Four legs, seen side on, facing right.
   function beast(b, { coat, ear = 'flop', tail = 'up', size = 1, long = 1, belly, spots, snout = true }) {
     const { oval, dot, poly, line } = b, dark = Art.tone(coat, -0.3);
@@ -218,6 +281,9 @@ const Figures = (() => {
     b.g.restore();
   }
 
+  // Colours a creature's name may give it; a second one becomes its patches.
+  const TINTS = [[/yellow/, '#e6e236'], [/ginger/, '#c8762c'], [/lavender/, '#b4a6d0'], [/lilac/, '#c4a8c8'], [/golden/, '#d8ac48'],
+    [/brown/, '#8a5a32'], [/black/, '#2e2a30'], [/white/, '#e8e2d4'], [/silver/, '#c6c6d0'], [/grey|gray|ancient/, '#94908c'], [/dirty/, '#7c6e5c']];
   const BEASTS = [
     [/\brats?\b|mouse|mice/, { coat: '#857a72', ear: 'round', tail: 'thin', size: 0.62 }],
     [/\bcats?\b|kitten/, { coat: '#3c363e', ear: 'point', tail: 'up', size: 0.82, snout: false }],
@@ -233,9 +299,13 @@ const Figures = (() => {
   function animal(b, seed, name) {
     const low = name.toLowerCase();
     const found = BEASTS.find(([re]) => re.test(low))?.[1];
-    if (found) return beast(b, found);
-    // Dogs take their colours from their names when they give any.
-    const named = [[/ginger/, '#c8762c'], [/brown/, '#8a5a32'], [/black/, '#2e2a30'], [/white/, '#e8e2d4'], [/grey|gray/, '#8a8a90']].filter(([re]) => re.test(low)).map(([, c]) => c);
+    const named = TINTS.filter(([re]) => re.test(low)).map(([, c]) => c);
+    if (found) {
+      const cat = /\bcats?\b|kitten/.test(low);
+      const coat = named[0] || (cat ? ['#3c363e', '#8a8a90', '#a87a48', '#d8d0c4'][seed % 4] : found.coat);
+      const spots = named[1] || (/leopard|spotted|tabby/.test(low) ? Art.tone(coat, -0.45) : found.spots);
+      return beast(b, { ...found, coat, spots });
+    }
     const coat = named[0] || ['#a07a50', '#7a7470', '#c9b080'][seed % 3];
     beast(b, { coat, spots: named[1], belly: Art.tone(/^#/.test(coat) ? coat : '#a07a50', 0.35), ear: seed % 2 ? 'flop' : 'point', size: /small|puppy/.test(low) ? 0.85 : /large|huge|big/.test(low) ? 1.2 : 1 });
   }
@@ -246,6 +316,10 @@ const Figures = (() => {
     const dark = Art.tone(coat, -0.45);
     for (const x of [-10, 6]) line(Art.tone(coat, -0.25), 4, x, -17, x + 2, -2);
     oval(-2, -22, 17, 10, coat);
+    if (/skewbald|piebald/i.test(name)) {
+      const patch = /piebald/i.test(name) ? '#2a2422' : '#f0ead8';
+      oval(-9, -23, 6, 5.5, patch, 0.4); oval(3, -18, 5, 3.6, patch, -0.3); oval(6, -27, 4, 2.8, patch);
+    }
     for (const x of [-14, 9]) { line(coat, 4.4, x, -18, x - 0.5, -3); box(x - 3, -3.5, 5.5, 3.5, '#2a1c14'); }
     curve(coat, 8, -27, 12, -40, 16, -44, 20, -44, 27, -36, 30, -30, 22, -31, 18, -28, 15, -18, 8, -27);
     curve(dark, 9, -28, 8, -42, 18, -46, 13, -38, 12, -26, 10, -25, 9, -28);
@@ -280,9 +354,10 @@ const Figures = (() => {
 
   function bird({ oval, dot, poly, line, curve }, seed, name) {
     if (/chicken|\bhens?\b|rooster|cockerel/i.test(name)) return hen({ oval, dot, poly, line, curve }, name);
-    const c = /raven|crow|starling|blackbird/i.test(name) ? '#2a2834' : /swan|goose|duck/i.test(name) ? '#eceae4' : /chicken|hen/i.test(name) ? '#b86a3a' : '#8d96a8';
+    const gull = /gull/i.test(name);
+    const c = /raven|crow|starling|blackbird/i.test(name) ? '#2a2834' : gull || /swan|goose|duck/i.test(name) ? '#eceae4' : '#8d96a8';
     line('#e0a030', 1.4, -1, -5, -2, -0.5); line('#e0a030', 1.4, 3, -5, 4, -0.5);
-    poly(Art.tone(c, -0.25), -5, -13, -17, -9, -6, -6); oval(0, -10, 9, 6.5, c, -0.25); oval(-1, -10, 6, 3.6, Art.tone(c, -0.18), -0.35);
+    poly(Art.tone(c, -0.25), -5, -13, -17, -9, -6, -6); oval(0, -10, 9, 6.5, c, -0.25); oval(-1, -10, 6, 3.6, gull ? '#9aa4b4' : Art.tone(c, -0.18), -0.35);
     dot(7, -18, 4.8, c); poly('#e8a830', 11, -19, 17, -17, 11, -15.5); dot(8.4, -19, 1.4, '#fff'); dot(8.7, -19, 0.9, '#1c1410');
     // A starling's feathers are speckled green and violet.
     if (/starling/i.test(name)) for (const [x, y, col] of [[-4, -11, '#7ad8a0'], [0, -8, '#b890e0'], [3, -12, '#7ad8a0'], [-1, -13, '#e8e0f0'], [5, -9, '#b890e0'], [-7, -10, '#e8e0f0']]) dot(x, y, 0.9, col);
@@ -323,6 +398,8 @@ const Figures = (() => {
   // What a "person" in the game's sentence really is, when its name says so.
   const NOT_PEOPLE = [
     ['treefolk', /\b(?:pine|oak|elm|willow|birch|beech|yew)$/i], ['rickshaw', /\brickshaw$/i], ['squirrel', /\bsquirrels?\b/i],
+    ['ibis', /\bibis(?:es)?$/i], ['insect', /\b(?:cockroach(?:es)?|beetles?)$/i], ['cabbage', /\bcabbages?$/i], ['tortoise', /\b(?:tortoise|turtle)s?$/i],
+    ['alligator', /\b(?:alligator|crocodile)s?$/i], ['newsbox', /\bbox$/i],
     ['animal', /\b(?:spaniel|retriever|sheepdog|poodle|collie|mutt|badger|fox|toad|lizard)s?\b/i], ['bird', /\b(?:starling|sparrow|finch|blackbird|robin|thrush|magpie)s?\b/i],
   ];
 
@@ -333,7 +410,7 @@ const Figures = (() => {
     }
   }
 
-  const OTHERS = { animal, horse, vehicle: carriage, bird, swarm, cat, squirrel, treefolk, rickshaw };
+  const OTHERS = { animal, horse, vehicle: carriage, bird, swarm, cat, squirrel, treefolk, rickshaw, ibis, insect, cabbage, tortoise, alligator, newsbox };
   const PEOPLE = ['person', 'player', 'wizard', 'witch', 'priest', 'guard', 'dwarf'];
 
   // Draws one living thing or vehicle; false if this is not one of those.
