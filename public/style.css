@@ -48,6 +48,8 @@ section, aside { min-height:0; display:flex; flex-direction:column; background:v
 #skills summary:hover, #skills summary:focus-visible { background:rgba(138,47,26,.2); }
 #skills summary .skill { flex:1; }
 #skills summary .skill span::first-letter { text-transform:uppercase; }
+/* A block scrolled out of sight is not laid out or painted until it is looked at. */
+#output > div { content-visibility:auto; contain-intrinsic-size:auto 700px; }
 #output .mxp { cursor:var(--point); text-decoration:underline dotted; text-underline-offset:2px; }
 #output .mxp:hover { text-decoration-style:solid; background:rgba(95,208,232,.16); }
 #utilitybar { align-items:flex-start; border-top:1px solid var(--line); padding-top:6px; }
@@ -181,6 +183,13 @@ body.solo #cpopout { display:none; }
 #openmail { border-color:#d6b34a; }
 #news { width:min(520px, 94vw); max-height:88vh; padding:0; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; }
 #news[open] { display:flex; flex-direction:column; }
+#learn { position:fixed; top:72px; right:12px; left:auto; margin:0; z-index:55; width:min(360px, 94vw); max-height:80vh; padding:0; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,.6); }
+#learn[open] { display:flex; flex-direction:column; }
+#learn .field { margin:6px 0; }
+#learn .field > input:not([type="number"]), #learn .field > select { flex:1; min-width:0; }
+#learnnum { width:70px; }
+#learnsends { font-size:12px; opacity:.75; margin:6px 0; }
+#learnoffers .offer { display:flex; gap:8px; align-items:center; justify-content:space-between; margin:4px 0; }
 #news::backdrop { background:rgba(0,0,0,.6); }
 #newslist h4 { margin:6px 0 0; } #newslist ul { margin:4px 0; padding-left:18px; } #newslist li { margin:4px 0; line-height:1.4; }
 /* The mail window: a post office counter, envelopes in the rack and the letter on ruled paper. */
@@ -269,6 +278,7 @@ body.mush #input { background:#fff; color:#000; font:16px/15px MushFixed, MushSt
 
 /* Fights that are not about you. */
 #output .theirs, body.mush #output .theirs { color:#98968a !important; font-weight:normal !important; }
+#output .landed, body.mush #output .landed { color:#5fe07a !important; }
 
 /* Dragging something to a container. */
 .tile[draggable="true"] { cursor:grab; }

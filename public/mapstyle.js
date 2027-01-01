@@ -138,6 +138,17 @@ const MapStyle = (() => {
   // Only the regions draw journeys with it. A town using the same pink keeps a plain road.
   const REGIONS = new Set([31, 38, 45, 46]);
 
+  // A town's own journey to somewhere off its map, and what the picture says about it. Quow signs
+  // it with two letters, too few to be read with the rest of his lettering.
+  const ONWARD = { 39: { says: ['To Ankh-Morpork', '4 journeys'], gate: [185, 222] } };
+
+  // The journey as drawn, joined on to the gate it leaves by.
+  function onward(gate, mask, w, h) {
+    const lines = trace(mask, w, h);
+    const [near] = lines.flatMap((l) => l.points).sort((a, b) => Math.hypot(a[0] - gate[0], a[1] - gate[1]) - Math.hypot(b[0] - gate[0], b[1] - gate[1]));
+    return near ? [...lines, trail([near, gate])] : lines;
+  }
+
   // Wears a mask down to lines one pixel wide (Zhang and Suen's thinning).
   function wear(mask, w, h) {
     let on = [];
@@ -453,6 +464,7 @@ const MapStyle = (() => {
     if (pink && !data.walled) {
       longOnly(pink, w, h, 40);
       if (REGIONS.has(data.id)) data.journeys = journeys(data, pink, w, h);
+      else if (ONWARD[data.id]) data.onward = onward(ONWARD[data.id].gate, pink, w, h);
       else {
         spread(pink, w, h, 1, 1);
         for (let i = 0; i < w * h; i++) if (pink[i]) put(i, [150, 112, 66]);
@@ -554,6 +566,8 @@ const MapStyle = (() => {
     lines('special', 1.2 * z, '#7a4fd0', [3 * z, 3 * z]);
 
     if (data.journeys?.length) WorldArt.trails(ctx, data.journeys, [], sx, sy, scale, w, h);
+    // The world map has the region's journey there already.
+    if (data.onward?.length && !bare) WorldArt.trails(ctx, data.onward, [], sx, sy, scale, w, h);
     // On the world map the city's own streets are set here instead.
     if (!bare) cities(ctx, data, sx, sy, scale, w, h);
 
@@ -678,6 +692,20 @@ const MapStyle = (() => {
     }
     // Indoors every room is named underneath, in full, on as many lines as it takes.
     const indoors = data.building && data.gap * z >= 55;
+    if (data.onward?.length && !bare && z >= 0.55) {
+      // Named above the middle of the trail, with how far it is underneath.
+      const boxes = data.onward.map((l) => l.box), least = (i) => Math.min(...boxes.map((b) => b[i])), most = (i) => Math.max(...boxes.map((b) => b[i]));
+      const x = sx((least(0) + most(2)) / 2), size = Math.max(9, Math.min(15, 8 * z));
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+      ONWARD[data.id].says.forEach((line, n) => {
+        const y = n ? sy(most(3)) + size : sy(least(1)) - size;
+        ctx.font = n ? `italic ${size - 1}px Georgia, serif` : `bold ${size}px Georgia, serif`;
+        const half = ctx.measureText(line).width / 2 + 2;
+        used.push([x - half, y - size / 2, x + half, y + size / 2]);
+        ctx.strokeStyle = 'rgba(253,246,227,.95)'; ctx.strokeText(line, x, y);
+        ctx.fillStyle = '#6a3a18'; ctx.fillText(line, x, y);
+      });
+    }
     if (!indoors) lettering();
     if (indoors) {
       const wide = Math.min(150, data.gap * z - 8), tall = 13;

@@ -145,6 +145,16 @@ const assert = require('assert');
   money.line('You have a total of A$5.', 4, empire);
   assert.strictEqual(money.view().total, 'A$5');
 }
+// A lesson from a player shows at once, without waiting for the next check.
+{
+  const { learnt } = require('../lib/skills');
+  const saved = { at: 1, rows: [{ path: 'fighting.melee.dagger', level: 430, bonus: 328 }, { path: 'fighting.melee.sword', level: 10, bonus: 20 }] };
+  const after = learnt(saved, 'You finish learning 6 levels of fighting.melee.dagger from Mythical Brannoc.');
+  assert.deepStrictEqual(after.rows[0], { path: 'fighting.melee.dagger', level: 436, bonus: null, gain: 6, stale: true });
+  assert.strictEqual(after.rows[1], saved.rows[1]);
+  assert.strictEqual(learnt(saved, 'Mythical Brannoc starts to teach you 6 levels of fighting.melee.dagger for 100 xp.'), null);
+}
+
 // Your party's shields, from the game's own words.
 {
   const { PartyShields, Shields } = require('../lib/meters');
@@ -159,6 +169,21 @@ const assert = require('assert');
   see('The dull red glow around Prehistoric Brannoc Pellew disappears.');
   assert.deepStrictEqual(party.view(members)[0].impact, { up: true });
   assert.deepStrictEqual(see('There is a sudden white flash around the skeleton warrior.'), { changed: false });
+  // Your raised skeleton gets a row of its own, and says when its shield goes.
+  const bones = new PartyShields(), hear = (l) => bones.line(l, [], 'Dejones'), row = () => bones.view([])[0];
+  hear('The skeleton warrior moves to defend you.');
+  assert.deepStrictEqual([row().name, row().impact.up], ['Skeleton warrior', false]);
+  hear('With a noise that sounds like "Plink!", the air around the skeleton warrior flashes red for a moment.');
+  hear('The dull red glow around the skeleton warrior becomes bright red.');
+  assert.deepStrictEqual(row().impact, { up: true, note: 'bright red' });
+  assert.strictEqual(hear('There is a sudden white flash around the skeleton warrior.').broke, 'Skeleton warrior');
+  assert.strictEqual(row().impact.up, false);
+  hear('You lose your mental control over the skeleton.');
+  assert.deepStrictEqual([bones.view([]), hear('There is a sudden white flash around the skeleton warrior.').broke], [[], undefined]);
+  hear('The stevedore swings at you with his crowbar but the skeleton warrior deftly blocks the blow with its shield.');
+  assert.strictEqual(row().impact.up, null);
+  bones.dismiss('Skeleton warrior');
+  assert.deepStrictEqual(bones.view([]), []);
   assert.strictEqual(see('Arcane protection for Ilsa:-').found, 'Ilsa');
   see(' * Her skin has been hardened to a rock-like form, although it seems weaker');
   see('   around the head.');
@@ -170,6 +195,9 @@ const assert = require('assert');
   assert.deepStrictEqual([ilsa.impact.up, ilsa.skin.up, ilsa.holy.up, ilsa.floating[0].name], [false, true, false, 'large metal shield']);
   see('Brannoc has no arcane or divine protection.');
   assert.strictEqual(party.view(members)[0].skin.up, false);
+  const cast = new Shields();
+  cast.line('The large metal shield begins to float around you.');
+  assert.deepStrictEqual(cast.view().floating.map((f) => f.name), ['large metal shield']);
   const own = new Shields();
   own.line('With a noise that sounds like "Plink!", everything around you flashes red for a moment.');
   assert.strictEqual(own.impact.up, true);

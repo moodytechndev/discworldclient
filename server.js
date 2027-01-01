@@ -15,7 +15,7 @@ const whatsnew = require('./lib/whatsnew');
 const VERSION = require('./package.json').version;
 const { Group } = require('./lib/group');
 const { Mxp } = require('./lib/mxp');
-const { Skills, Tidy, isRow: isSkillsRow, update: updateSkills } = require('./lib/skills');
+const { Skills, Tidy, isRow: isSkillsRow, update: updateSkills, learnt } = require('./lib/skills');
 const { Companion, defaultCompanion } = require('./lib/companion');
 const { Appearance } = require('./lib/appearance');
 const components = require('./lib/components');
@@ -359,10 +359,13 @@ function handleLine(line) {
     // "group shields" also tells us who is in the group, including anyone who has not spoken.
     if (seen.found && group.add(seen.found)) showGroup();
     else if (seen.changed) showParty();
+    if (seen.broke) broadcast({ t: 'alert', alert: { kind: 'minion', title: 'Skeleton shield broken', text: "Your skeleton warrior's magical shield has broken.", item: null } });
   }
   if (!kind && money.line(line, Date.now(), state.room)) { saveUser(); showMoney(); }
   if (!kind && quests.line(user.quests, line, Date.now(), state.room)) { saveUser(); showUser(); }
   if (quests.waiting(user.quests)) finishAnswer(2500);
+  const lesson = !kind && learnt(user.skills, line);
+  if (lesson) { user.skills = lesson; saveUser(); showUser(); }
   if (!kind && skills.line(line)) {
     // Nothing may follow the last row, so the list is also taken as finished after a short quiet.
     clearTimeout(skillsTimer);
@@ -594,7 +597,7 @@ function handle(client, msg) {
       else listing = null;
       break;
     case 'groupadd': { const n = str(msg.name, 30).trim(); if (n && group.add(n)) showGroup(); break; }
-    case 'groupremove': if (group.members.delete(str(msg.name, 30))) showGroup(); break;
+    case 'groupremove': party.dismiss(str(msg.name, 30)); if (group.members.delete(str(msg.name, 30))) showGroup(); else showParty(); break;
     case 'xpreset': { const xp = meter.last; meter.reset(); if (xp !== null) meter.update(xp); showXp(); break; }
     case 'ring': {
       const name = str(msg.name, 60), worry = !msg.sure && ringWorry(user.rings, name, user.ringWarn);

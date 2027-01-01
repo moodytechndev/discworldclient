@@ -8,7 +8,12 @@ const el = (tag, props = {}, ...kids) => {
 
 let socket, user = null, maps = [], state = {};
 // Sending a command takes the game text to its end, however far back you had scrolled.
-const toEnd = () => { const out = $('#output'); out.scrollTop = out.scrollHeight; };
+// Text never yet drawn has only a guessed height, so the end is looked for again once it has been.
+const toEnd = () => {
+  const out = $('#output'), go = () => { out.scrollTop = out.scrollHeight; };
+  go();
+  requestAnimationFrame(() => { go(); requestAnimationFrame(go); });
+};
 const send = (msg) => {
   if (socket?.readyState !== 1) return;
   socket.send(JSON.stringify(msg));
@@ -33,7 +38,7 @@ function connectLocal() {
   socket.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.t === 'hello') hello(m);
-    else if (m.t === 'out') { const plain = m.data.replace(LINK_MARKS, ''); write(m.data); heard(plain); watchFights(plain); watchPlayers(plain); watchAliases(plain); }
+    else if (m.t === 'out') { const plain = m.data.replace(LINK_MARKS, ''); write(m.data); heard(plain); watchFights(plain); watchPlayers(plain); watchAliases(plain); watchOffers(plain); }
     else if (m.t === 'state') apply(m.state);
     else if (m.t === 'chat') { addChat(m.entry); tellAlert(m.entry); }
     else if (m.t === 'user') { user = m.user; drawUser(); }
@@ -186,6 +191,7 @@ function drawParty() {
     chip('Impact', p.impact.up, p.impact.note), chip('Skin', p.skin.up),
     // The rest only when there is something to show, to keep the row short.
     ...(p.holy.up ? [chip('Holy', true)] : []), ...p.floating.map((f) => chip('Floating', true, f.name)),
+    ...(p.fading ? [el('span', { className: 'chip down', title: 'Your hold on it is slipping', textContent: 'Control weakening' })] : []),
     el('button', { textContent: '×', title: 'Remove ' + p.name + ' from the list', onclick: () => send({ t: 'groupremove', name: p.name }) }))));
 }
 function drawShields() {
@@ -468,9 +474,29 @@ setInterval(() => { if (fights.size) showFights(); }, 1000);
 // The game sends fights in bold yellow. A sentence of it that never says "you" is someone else's
 // business, your group's mostly, and is greyed so that yours stands out. A sentence can run over
 // several lines, and over two deliveries, so its pieces are kept until its full stop.
+// A blow of your own side's that gets home is green.
+const PART = '(?:head|face|neck|throat|chest|breast|ribcage|heart|stomach|abdomen|groin|waist|back|side|shoulder|arm|elbow|hand|hip|leg|thigh|knee|foot|feet|tail|wing|skull|jaw|eye|ear|nose)';
+const STRUCK = new RegExp(`'s? (?:[\\w-]+ ){0,2}?${PART}\\b|\\bin the (?:(?:left|right|upper|lower) )?${PART}\\b|\\bdeals? the death blow\\b|^You kill\\b`, 'i');
+const TURNED = /\b(?:parr(?:y|ies)|dodges?|blocks? the blow|absorbs all|misses)\b/i;
+// You, your group, your skeleton, and the mounts beside a group: who the sentence is about.
+function ourBlow(said) {
+  if (!STRUCK.test(said) || TURNED.test(said)) return false;
+  if (/^You\b/.test(said)) return true;
+  const word = (s) => s.replace(/[^\w' -]/g, '');
+  const friends = [...(state.party || []).map((p) => p.name), ...(state.group?.members || [])].filter((n) => typeof n === 'string' && n);
+  // Only titles, which have capitals, may come before a friend's name: "the bandit hits Brannoc" is not theirs.
+  if (friends.some((n) => n !== 'Skeleton warrior' && new RegExp(`^(?:[A-Z][\\w'-]* ){0,3}?${word(n)}\\b(?!')`).test(said))) return true;
+  if (friends.includes('Skeleton warrior') && /^(?:[Tt]he )?skeleton warrior\b(?!')/.test(said)) return true;
+  return friends.length > 0 && (state.scene?.things || []).some((t) => ['horse', 'camel'].includes(t.kind)
+    && new RegExp(`^(?:[Tt]he )?${word(t.name)}\\b(?!')`, 'i').test(said));
+}
 let fight = [];
 function judge() {
-  if (fight.length && !/\byou(?:r|rself)?\b/i.test(fight.map((s) => s.textContent).join(''))) fight.forEach((s) => s.classList.add('theirs'));
+  if (fight.length) {
+    const said = fight.map((s) => s.textContent).join('').replace(/\s+/g, ' ').trim().replace(/^(?:> )+/, '');
+    const kind = ourBlow(said) ? 'landed' : /\byou(?:r|rself)?\b/i.test(said) ? '' : 'theirs';
+    if (kind) fight.forEach((s) => s.classList.add(kind));
+  }
   fight = [];
 }
 // Words the game has marked as clickable arrive between two marks (see lib/mxp.js).
@@ -544,16 +570,22 @@ function write(data) {
     } else if (bit.startsWith('\x1b]l')) link = null;
     else render(bit.replace(/[\r\x07]/g, ''), frag);
   }
-  out.append(frag);
+  // The text is kept in blocks, so that a new line only lays out the last one. As a single block,
+  // each line laid the whole session out again, and a long one crawled.
+  let page = out.lastElementChild;
+  for (const span of [...frag.childNodes]) {
+    if (!page || (page.childNodes.length >= 120 && page.lastChild.textContent.endsWith('\n'))) page = out.appendChild(el('div'));
+    page.append(span);
+  }
   // MUSHclient kept 10,000 lines.
-  while (out.childNodes.length > 30000) out.firstChild.remove();
-  if (atEnd) out.scrollTop = out.scrollHeight;
+  while (out.childNodes.length > 250) out.firstChild.remove();
+  if (atEnd) toEnd();
 }
 function render(data, frag) {
   const parts = data.split(/\x1b\[([0-9;?]*)([A-Za-z])/);
   for (let i = 0; i < parts.length; i += 3) {
     if (parts[i] && style.bold && style.fg === 3) {
-      for (const piece of parts[i].split(/(?<=[.!?]["']?)(?=\s)/)) {
+      for (const piece of parts[i].split(/(?<=[.!?]["']?)(?=\s)|(?<=\n)/)) {
         const span = textSpan(piece);
         frag.append(span);
         fight.push(span);
@@ -562,13 +594,16 @@ function render(data, frag) {
     } else if (parts[i]) {
       // Anything else than blank space ends a fight sentence that had no full stop.
       if (parts[i].trim()) judge();
-      const span = textSpan(parts[i]);
-      // A command you sent: cyan with a ">" here, pale yellow and bare in the MUSHclient look.
-      if (i > 0 && parts[i - 2] === '36' && parts[i].startsWith('> ')) {
-        span.className = 'echo';
-        span.replaceChildren(el('span', { className: 'prompt', textContent: '> ' }), parts[i].slice(2));
+      // A span to a line, so that the text can be broken into blocks between any two.
+      for (const line of parts[i].split(/(?<=\n)/)) {
+        const span = textSpan(line);
+        // A command you sent: cyan with a ">" here, pale yellow and bare in the MUSHclient look.
+        if (i > 0 && parts[i - 2] === '36' && line.startsWith('> ')) {
+          span.className = 'echo';
+          span.replaceChildren(el('span', { className: 'prompt', textContent: '> ' }), line.slice(2));
+        }
+        frag.append(span);
       }
-      frag.append(span);
     }
     if (parts[i + 2] === 'm') sgr(parts[i + 1]);
   }
@@ -824,6 +859,7 @@ function fillSetup() {
 
 function drawUser() {
   drawMe();
+  drawSkills();
   drawRings();
   drawSupplies();
   drawAttacks();
@@ -1076,7 +1112,7 @@ function dismiss() {
 let alerting = null, flashTimer = null;
 function showAlert(a) {
   // A tell or a nudge must not push a warning off the screen.
-  const friendly = (kind) => kind === 'tell' || kind === 'nudge';
+  const friendly = (kind) => kind === 'tell' || kind === 'nudge' || kind === 'teach';
   if (friendly(a.kind) && alerting && !friendly(alerting)) return beep(520);
   alerting = a.kind;
   const button = (label, line) => el('button', { textContent: label, onclick: () => { send({ t: 'input', line }); } });
@@ -1085,11 +1121,13 @@ function showAlert(a) {
   if (a.kind === 'drop' && user.recoverCommand) buttons.push(button('Recover (' + user.recoverCommand + ')', user.recoverCommand));
   if (a.kind === 'ring') buttons.push(el('button', { textContent: 'Travel anyway', onclick: () => { send({ t: 'ring', name: a.name, sure: true }); dismiss(); } }));
   if (a.kind === 'shield') buttons.push(button('Recast shield', 'tpa me'));
+  if (a.kind === 'minion') buttons.push(button('Recast on skeleton', 'tpa skeleton'));
+  if (a.kind === 'teach') buttons.push(el('button', { textContent: 'Learn it', title: `Sends "${a.command}"`, onclick: () => { send({ t: 'input', line: a.command }); dismiss(); } }));
   buttons.push(el('button', { textContent: 'Dismiss', onclick: dismiss }));
   $('#alert').replaceChildren(el('span', { textContent: `${a.title}: ${a.text}` }), ...buttons);
   $('#alert').hidden = false;
   document.title = '⚠ ' + a.title;
-  if (a.kind === 'shield') pow();
+  if (a.kind === 'shield' || a.kind === 'minion') pow();
   else beep(friendly(a.kind) ? 520 : 880);
   // Blink the tab title until the window is looked at.
   clearInterval(flashTimer);
@@ -1336,7 +1374,9 @@ function drawSkills() {
   const number = (n) => (n === null ? '' : String(n));
   const row = (r, label, depth) => el('div', { className: 'skill' + (r.gain > 0 ? ' up' : ''), title: r.path },
     el('span', { textContent: label, style: `padding-left:${depth * 12}px` }),
-    el('b', { textContent: r.gain > 0 ? `+${r.gain}` : '' }), el('i', { textContent: number(r.level) }), el('i', { textContent: number(r.bonus) }));
+    el('b', { textContent: r.gain > 0 ? `+${r.gain}` : '' }), el('i', { textContent: number(r.level) }),
+    // A lesson tells the levels but not the new bonus.
+    r.stale ? el('i', { textContent: '?', title: 'Press Check skills for the new bonus' }) : el('i', { textContent: number(r.bonus) }));
   const head = () => el('div', { className: 'skill head' }, el('span', { textContent: 'Skill' }), el('b'), el('i', { textContent: 'Level' }), el('i', { textContent: 'Bonus' }));
   if (find) {
     const found = s.rows.filter((r) => r.path.includes(find));
@@ -1366,6 +1406,86 @@ function drawSkills() {
 }
 $('#checkskills').onclick = () => send({ t: 'input', line: 'skills' });
 $('#skillfilter').oninput = drawSkills;
+
+// ---------------- learning from players ----------------
+// The game's wording, from "syntax teach": you ask to be taught, they offer, and you learn.
+const OFFER = /^(?:> )*([^:"[\]]{2,60}?) offers to teach you (?:(\d+) levels? of )?([a-z][\w.' -]*?)(?: for ([\d,]+) (?:xp|experience points?))?\.$/;
+// Once the lesson starts, or is over, the offer is used up.
+const TAKEN = /^(?:> )*(?:[\w' -]+? starts to teach you|You finish learning) \d+ levels? of ([a-z][\w.' -]*?)(?: from ([\w' -]+?)| for [\d,]+ xp)\.$/;
+const teachOffers = new Map();
+let halfOffer = '';
+// A teacher is told to the game by name alone, without titles: one it is known by, if possible.
+function teacherName(said) {
+  const words = said.replace(/[^A-Za-z' -]/g, '').split(/\s+/).filter(Boolean);
+  const group = (state.group?.members || []).map((n) => n.toLowerCase());
+  return (words.find((w) => players.has(w.toLowerCase()) || group.includes(w.toLowerCase())) || words.at(-1) || '').toLowerCase();
+}
+function watchOffers(data) {
+  const lines = (halfOffer + data).split('\n');
+  halfOffer = lines.pop().slice(-300);
+  for (const raw of lines) {
+    if (raw.startsWith('\x1b[36m> ')) continue;
+    const line = raw.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|[\r\x07]/g, '').trim();
+    let m = TAKEN.exec(line);
+    if (m) {
+      for (const [key, o] of teachOffers) if (o.skill === m[1]) teachOffers.delete(key);
+      drawOffers();
+      continue;
+    }
+    if (!(m = OFFER.exec(line))) continue;
+    const from = teacherName(m[1]), [, , levels, skill, xp] = m;
+    teachOffers.set(`${from}|${skill}`, { from, skill, levels, xp });
+    drawOffers();
+    showAlert({ kind: 'teach', title: 'Offer to teach', text: line.replace(/^(?:> )+/, ''), command: `learn ${skill} from ${from}` });
+  }
+}
+function drawOffers() {
+  $('#learnoffers').replaceChildren(...(teachOffers.size ? [el('h4', { textContent: 'Offered to you' })] : []),
+    ...[...teachOffers.values()].map((o) => el('div', { className: 'offer' },
+      el('span', { textContent: `${o.from}: ${o.levels ? o.levels + ' of ' : ''}${o.skill}${o.xp ? `, ${o.xp} xp` : ''}` }),
+      el('button', { type: 'button', textContent: 'Learn', title: `Sends "learn ${o.skill} from ${o.from}"`,
+        onclick: () => send({ t: 'input', line: `learn ${o.skill} from ${o.from}` }) }))));
+}
+// Semicolons and line breaks would send a second command.
+const typed = (id) => $(id).value.replace(/[;\r\n]+/g, ' ').trim().toLowerCase();
+function askCommand() {
+  const who = typed('#learnwho'), skill = typed('#learnskill'), how = $('#learnhow').value;
+  const n = Math.max(1, Math.floor(+$('#learnnum').value) || 1);
+  if (!who || !skill) return '';
+  const what = { one: skill, levels: `${n} levels of ${skill}`, to: `${skill} to ${n}`, max: `max levels of ${skill}` }[how];
+  return `teach me ${what} from ${who}`;
+}
+function drawLearn() {
+  $('#learnnum').hidden = !['levels', 'to'].includes($('#learnhow').value);
+  const command = askCommand();
+  $('#learnsends').textContent = command ? `Sends: ${command}` : 'Pick who is teaching and what.';
+  $('#learnask').disabled = $('#learnaccept').disabled = !command;
+}
+// Who might teach: those in the room first, then your group, then everyone known to be on.
+function teachers() {
+  const all = new Map();
+  const add = (name, where) => { if (name && !all.has(name.toLowerCase())) all.set(name.toLowerCase(), { name, where }); };
+  for (const t of state.scene?.things || []) if (t.kind === 'player') add(teacherName(t.name), 'in the room');
+  for (const n of state.group?.members || []) add(n, 'in your group');
+  for (const p of players.values()) if (p.on) add(p.name, 'on now');
+  return [...all.values()];
+}
+$('#openlearn').onclick = () => {
+  const near = teachers();
+  $('#learnwhos').replaceChildren(...near.map((t) => el('option', { value: t.name.toLowerCase(), label: t.where })));
+  $('#learnskills_').replaceChildren(...(user?.skills?.rows || []).map((r) => el('option', { value: r.path })));
+  if (!$('#learnwho').value && near[0]?.where === 'in the room') $('#learnwho').value = near[0].name.toLowerCase();
+  drawLearn();
+  drawOffers();
+  // Not a modal, so the game's answer can be read beside it.
+  if (!$('#learn').open) $('#learn').show();
+  $('#learnskill').focus();
+};
+for (const id of ['#learnwho', '#learnskill', '#learnnum', '#learnhow']) $(id).oninput = drawLearn;
+$('#learnhow').onchange = drawLearn;
+$('#learnask').onclick = () => { const line = askCommand(); if (line) send({ t: 'input', line }); };
+$('#learnaccept').onclick = () => send({ t: 'input', line: `learn ${typed('#learnskill')} from ${typed('#learnwho')}` });
+$('#closelearn').onclick = () => $('#learn').close();
 
 // ---------------- money ----------------
 // Kept like a book: what happened, where, and what came in or went out.

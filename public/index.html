@@ -144,7 +144,7 @@
       <div id="features"></div>
     </div>
     <div class="tab" id="tab-skills" hidden>
-      <div class="tools"><button id="checkskills" title="Sends &quot;skills&quot;">Check skills</button><input id="skillfilter" type="search" placeholder="Filter" autocomplete="off"></div>
+      <div class="tools"><button id="checkskills" title="Sends &quot;skills&quot;">Check skills</button><button id="openlearn" title="Ask another player to teach you">Learn…</button><input id="skillfilter" type="search" placeholder="Filter" autocomplete="off"></div>
       <p id="skillinfo"></p>
       <div id="skills"></div>
     </div>
@@ -220,6 +220,19 @@
       <p><small>Maps by Airk and Kefka, with map data and updates by Quow (quow.co.uk).</small></p>
   </div>
   <div class="dialogfoot"><small id="appversion"></small><button type="button" id="shownews">What's new</button><button type="button" id="cancelsetup">Cancel</button><button type="button" id="savesetup">Save</button></div>
+</dialog>
+<dialog id="learn" aria-labelledby="learntitle">
+  <div class="dialoghead"><h3 id="learntitle">Learn from a player</h3></div>
+  <div class="dialogbody">
+    <label class="field">Teacher <input id="learnwho" list="learnwhos" autocomplete="off"></label>
+    <label class="field">Skill <input id="learnskill" list="learnskills_" autocomplete="off" placeholder="magic.spells.offensive"></label>
+    <label class="field">How much <select id="learnhow"><option value="one">One level</option><option value="levels">A number of levels</option><option value="to">Up to a level</option><option value="max">As many as they can</option></select><input id="learnnum" type="number" min="1" max="999" value="5" aria-label="Number" hidden></label>
+    <datalist id="learnwhos"></datalist><datalist id="learnskills_"></datalist>
+    <p id="learnsends"></p>
+    <div class="tools"><button type="button" id="learnask">Ask to be taught</button><button type="button" id="learnaccept" title="Takes up what they have offered, and spends the experience">Learn their offer</button></div>
+    <div id="learnoffers"></div>
+  </div>
+  <div class="dialogfoot"><button type="button" id="closelearn">Close</button></div>
 </dialog>
 <dialog id="news" aria-labelledby="newstitle">
   <div class="dialoghead"><h3 id="newstitle">What's new</h3></div>
