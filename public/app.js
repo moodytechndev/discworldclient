@@ -916,6 +916,7 @@ function drawAttacks() {
   const title = (g) => g[0].toUpperCase() + g.slice(1);
   $('#guild').replaceChildren(...Object.keys(user.attacks).map((g) => el('option', { value: g, textContent: title(g) })));
   $('#guild').value = user.guild;
+  dressPointer();
   const picks = iconPicks();
   // Red or green by whether you were seen to hold what the spell needs.
   const spellButton = (b) => {
@@ -2593,7 +2594,12 @@ setStyle(localStorage.getItem('redrawn') !== '0');
 $('#mapselect').onchange = (e) => { setFollow(false); view.indoors = false; loadMap(+e.target.value); };
 $('#scan').onclick = () => send({ t: 'scan' });
 // The wand pointer is this window's own choice, on unless switched off.
-const wand = (on) => { document.body.classList.toggle('wand', on); $('#wandcursor').checked = on; };
+// The pointer suits your guild: a wand, a sword, a broom and so on.
+const dressPointer = () => {
+  const set = $('#wandcursor').checked && !user?.pickGuild && Cursors.css(user?.guild);
+  for (const name of ['--arrow', '--point']) document.body.style.setProperty(name, set ? set[name] : '');
+};
+const wand = (on) => { document.body.classList.toggle('wand', on); $('#wandcursor').checked = on; dressPointer(); };
 wand(localStorage.getItem('wandcursor') !== '0');
 $('#wandcursor').onchange = () => { localStorage.setItem('wandcursor', $('#wandcursor').checked ? '1' : '0'); wand($('#wandcursor').checked); };
 $('#ringfilter').oninput = () => user && drawRings();

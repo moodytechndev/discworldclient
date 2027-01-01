@@ -361,7 +361,7 @@ function handleLine(line) {
     else if (seen.changed) showParty();
     if (seen.broke) broadcast({ t: 'alert', alert: { kind: 'minion', title: 'Skeleton shield broken', text: "Your skeleton warrior's magical shield has broken.", item: null } });
   }
-  if (!kind && money.line(line, Date.now(), state.room)) { saveUser(); showMoney(); }
+  if (!kind && money.line(line, Date.now(), state.room)) { saveUser(); showMoney(); if (money.unsure) recount(); }
   if (!kind && quests.line(user.quests, line, Date.now(), state.room)) { saveUser(); showUser(); }
   if (quests.waiting(user.quests)) finishAnswer(2500);
   const lesson = !kind && learnt(user.skills, line);
@@ -499,6 +499,13 @@ mud.on('gmcp', (msg) => {
   Object.assign(state, change);
   broadcast({ t: 'state', state: change });
 });
+
+// Money moved and the game did not say how many coins: look in the purse, once for the lot.
+let counting = null;
+function recount() {
+  money.unsure = false;
+  counting ||= setTimeout(() => { counting = null; if (!mail.active) for (const line of ['i', 'money brief']) command(line); }, 1500);
+}
 
 // ---- requests from the window ----
 function command(line) {
@@ -698,7 +705,7 @@ const server = http.createServer((req, res) => {
   if (sound) return sendFile(res, path.join(config.quowDir, 'maps', sound[1] + '.wav'));
   const img = url.pathname.match(/^\/maps\/([\w-]+\.png)$/);
   if (img && world) return sendFile(res, path.join(world.dir, img[1]));
-  const file = { '/': 'index.html', '/app.js': 'app.js', '/scene.js': 'scene.js', '/avatar.js': 'avatar.js', '/icons.js': 'icons.js', '/art.js': 'art.js', '/figures.js': 'figures.js', '/scenery.js': 'scenery.js', '/mapstyle.js': 'mapstyle.js', '/warp.js': 'warp.js', '/worldart.js': 'worldart.js', '/farlands.js': 'farlands.js', '/style.css': 'style.css', '/icon.svg': 'icon.svg' }[url.pathname];
+  const file = { '/': 'index.html', '/app.js': 'app.js', '/scene.js': 'scene.js', '/avatar.js': 'avatar.js', '/icons.js': 'icons.js', '/art.js': 'art.js', '/figures.js': 'figures.js', '/scenery.js': 'scenery.js', '/mapstyle.js': 'mapstyle.js', '/warp.js': 'warp.js', '/worldart.js': 'worldart.js', '/farlands.js': 'farlands.js', '/cursors.js': 'cursors.js', '/style.css': 'style.css', '/icon.svg': 'icon.svg' }[url.pathname];
   if (file) return sendFile(res, path.join(root, 'public', file));
   res.writeHead(404); res.end('Not found');
 });
