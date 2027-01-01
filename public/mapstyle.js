@@ -496,6 +496,372 @@ const MapStyle = (() => {
     ctx.stroke();
   }
 
+  // Little buildings in place of the flat squares, drawn with the same pen and washes as the
+  // world map. Towns, villages and country have them; the inside of a building stays a floor plan.
+  // Pumpkin Town, the farmsteads and Copperhead are villages, though most of their rooms are under a roof.
+  const VILLAGES = new Set([37, 48, 59]);
+  // The PK arena and the Citadel have open rooms, but each is one great building.
+  const ENCLOSED = new Set([50, 60]);
+  const PEN = '#5a381c';
+  // Thin washes of the colours in Quow's key, so a place still says what it is.
+  const ROOF = { house: '#bd8b55', tavern: '#c0735a', shop: '#a2ad6e', general: '#7fa79a', player: '#b5829c',
+    stall: '#a2ad6e', civic: '#d9a063', workshop: '#dbbd63', temple: '#93b8b8', guild: '#b0a592', shed: '#c9ae78', palace: '#b47463', university: '#9a80a4' };
+  function buildingKind(r) {
+    const name = r[7] || '', mark = r[6]?.kind || '';
+    if (name === 'Unseen University') return 'university';
+    if (/Palace Guard/.test(name)) return 'guild';
+    if (/Palace$|Patrician/.test(name)) return 'palace';
+    if (/temple|altar|cathedral/i.test(name) || mark === 'Temple') return 'temple';
+    if (/Guild/.test(name) || mark === 'Guild') return 'guild';
+    if (mark === 'Garden/park') return 'garden';
+    // A market stall is a canopy on two posts, not a house.
+    if (/\bstall\b/i.test(r[3]) && (r[5] === 'shop' || /shop|Eat|Crafts|Services/i.test(mark))) return 'stall';
+    // Someone selling in the open air has a stall, not a shop front.
+    if (!r[8] && r[4] === 'outside' && r[5] === 'shop' && (!mark || mark === 'Shop')) return 'stall';
+    // Mine workings are coloured like houses.
+    if (mark === 'House' && /\b(tunnel|mineshaft|intersection)\b/i.test(r[3])) return null;
+    if (mark === 'Eat/drink') return 'tavern';
+    if (mark === 'General shop') return 'general';
+    if (mark === 'Player shop') return 'player';
+    if (mark === 'Shop' || (!mark && r[5] === 'shop')) return 'shop';
+    if (mark === 'Services') return 'civic';
+    if (mark === 'Crafts') return 'workshop';
+    if (mark) return 'house';
+    return r[8] || r[4] === 'inside' ? 'shed' : null;
+  }
+
+  // A gatehouse is many rooms on the map, floor beside floor, but it is one great building in
+  // the city wall with the road running through it.
+  function gatehouses(data) {
+    let groups = [];
+    for (const r of data.rooms) {
+      if (r[8] || !/\bgatehouse\b/i.test(r[3])) continue;
+      const near = groups.filter((g) => g.some((o) => Math.abs(o[1] - r[1]) <= 30 && Math.abs(o[2] - r[2]) <= 30));
+      groups = [...groups.filter((g) => !near.includes(g)), [r, ...near.flat()]];
+    }
+    return groups.filter((g) => g.length > 3).map((g) => {
+      const xs = g.map((r) => r[1]), ys = g.map((r) => r[2]);
+      const box = [Math.min(...xs) - 7, Math.min(...ys) - 7, Math.max(...xs) + 7, Math.max(...ys) + 7];
+      // Its two ground floors face each other across the road.
+      const floors = g.filter((r) => /^ground floor/i.test(r[3]));
+      const level = floors.length > 1 && floors[0][1] === floors[1][1], axis = level ? 2 : 1;
+      const road = floors.length ? floors.reduce((sum, r) => sum + r[axis], 0) / floors.length : (box[axis - 1] + box[axis + 1]) / 2;
+      const inside = (r) => r[1] >= box[0] && r[1] <= box[2] && r[2] >= box[1] && r[2] <= box[3];
+      const gate = data.rooms.find((r) => /^\w+ Gate$/.test(r[3]) && inside(r));
+      return { box, level, road, inside, name: gate ? gate[3] : '' };
+    });
+  }
+
+  function gatehouse(ctx, g, sx, sy, u) {
+    const x0 = sx(g.box[0]), y0 = sy(g.box[1]), x1 = sx(g.box[2]), y1 = sy(g.box[3]);
+    const face = 9 * u, half = 5.5 * u, road = g.level ? sy(g.road) : sx(g.road), dark = '#4e3018';
+    ctx.lineWidth = Math.max(0.8, u * 0.4); ctx.strokeStyle = PEN; ctx.lineJoin = ctx.lineCap = 'round';
+    const shape = (points, fill) => {
+      ctx.beginPath(); points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+    };
+    const box = (x, y, wide, tall, fill) => shape([[x, y], [x + wide, y], [x + wide, y + tall], [x, y + tall]], fill);
+    const strokes = (lines) => {
+      ctx.beginPath();
+      for (const [a, b, c, d] of lines) { ctx.moveTo(a, b); ctx.lineTo(c, d); }
+      ctx.save(); ctx.lineWidth *= 0.6; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.restore();
+    };
+    ctx.fillStyle = 'rgba(112,74,40,.22)'; ctx.fillRect(x0 + 5 * u, y0 + 5 * u, x1 - x0, y1 - y0);
+    // The walk along the top, and the wall that faces us.
+    box(x0, y0, x1 - x0, y1 - y0 - face, '#e6d3a4');
+    box(x0, y1 - face, x1 - x0, face, '#cdb27c');
+    const stones = [];
+    for (let y = y1 - face * 0.66, row = 0; row < 2; y += face * 0.33, row++) {
+      stones.push([x0, y, x1, y]);
+      for (let x = x0 + (row ? 4 : 8) * u; x < x1; x += 8 * u) stones.push([x, y, x, y + face * 0.33]);
+    }
+    strokes(stones);
+    // Where the road runs underneath, the walk is shaded.
+    ctx.fillStyle = 'rgba(112,74,40,.16)';
+    if (g.level) {
+      ctx.fillRect(x0, road - half, x1 - x0, 2 * half);
+      strokes([[x0, road - half, x1, road - half], [x0, road + half, x1, road + half]]);
+    } else {
+      ctx.fillRect(road - half, y0, 2 * half, y1 - face - y0);
+      strokes([[road - half, y0, road - half, y1 - face], [road + half, y0, road + half, y1 - face]]);
+    }
+    // Battlements round the walk.
+    for (let x = x0 + 8 * u; x < x1 - 8 * u; x += 6 * u) for (const y of [y0 - 2 * u, y1 - face - 2 * u]) box(x, y, 3 * u, 2.6 * u, '#dcc596');
+    for (let y = y0 + 9 * u; y < y1 - face - 10 * u; y += 6 * u) {
+      for (const x of [x0 - 1.3 * u, x1 - 1.3 * u]) if (!g.level || Math.abs(y + 1.5 * u - road) > half + u) box(x, y, 2.6 * u, 3 * u, '#dcc596');
+    }
+    // The great roof over the whole of it, hipped, its ridge along the line of the wall.
+    const [l, t, r, b] = [x0 + 7 * u, y0 + 6 * u, x1 - 7 * u, y1 - face - 5 * u];
+    const across = !g.level, hip = across ? Math.min((b - t) / 2, (r - l) / 3) : Math.min((r - l) / 2, (b - t) / 3);
+    const one = across ? [l + hip, (t + b) / 2] : [(l + r) / 2, t + hip], two = across ? [r - hip, (t + b) / 2] : [(l + r) / 2, b - hip];
+    shape(across ? [[l, t], [r, t], two, one] : [[l, t], one, two, [l, b]], '#cd9c68');
+    shape(across ? [one, two, [r, b], [l, b]] : [one, [r, t], [r, b], two], across ? '#b98455' : '#aa754c');
+    shape(across ? [[l, t], one, [l, b]] : [[l, t], [r, t], one], '#c39060');
+    shape(across ? [two, [r, t], [r, b]] : [[l, b], two, [r, b]], across ? '#a06c48' : '#b98455');
+    // Courses of tiles down the two long sides.
+    const tiles = [];
+    for (const n of [0.3, 0.55, 0.8]) {
+      const mix = (p, q) => [p[0] + (q[0] - p[0]) * n, p[1] + (q[1] - p[1]) * n];
+      for (const [p, q, c, d] of across ? [[[l, t], one, [r, t], two], [[l, b], one, [r, b], two]] : [[[l, t], one, [l, b], two], [[r, t], one, [r, b], two]]) {
+        tiles.push([...mix(p, q), ...mix(c, d)]);
+      }
+    }
+    strokes(tiles);
+    // The archways, with the portcullis drawn up into them.
+    const arch = (path, bars) => {
+      ctx.beginPath(); path(); ctx.closePath(); ctx.fillStyle = dark; ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.strokeStyle = '#c9ae78'; ctx.lineWidth *= 0.7; ctx.beginPath();
+      for (const [a, b, c, d] of bars) { ctx.moveTo(a, b); ctx.lineTo(c, d); }
+      ctx.stroke(); ctx.restore();
+    };
+    if (g.level) {
+      for (const [x, into, from, to] of [[x0, 1, -Math.PI / 2, Math.PI / 2], [x1, -1, Math.PI / 2, Math.PI * 1.5]]) {
+        arch(() => ctx.arc(x, road, half, from, to), [-0.5, 0, 0.5].map((n) => [x, road + n * half, x + into * half * 0.6, road + n * half]));
+      }
+    } else {
+      arch(() => ctx.arc(road, y0, half, 0, Math.PI), [-0.5, 0, 0.5].map((n) => [road + n * half, y0, road + n * half, y0 + half * 0.6]));
+      arch(() => { ctx.moveTo(road - half, y1); ctx.arc(road, y1 - face * 0.6, half, Math.PI, 0); ctx.lineTo(road + half, y1); },
+        [-0.5, 0, 0.5].map((n) => [road + n * half, y1 - face * 0.6 - half * 0.8, road + n * half, y1 - face * 0.35]));
+    }
+    // A tower at each corner.
+    for (const [x, y, flies] of [[x0, y0 + 6 * u, true], [x1, y0 + 6 * u, false], [x0, y1 + u, false], [x1, y1 + u, true]]) {
+      box(x - 5.5 * u, y - 13 * u, 11 * u, 13 * u, '#e6d3a4');
+      strokes([1.5, 3, 4.5].map((n) => [x + n * u, y - 12 * u, x + (n - 1) * u, y - u]));
+      ctx.fillStyle = dark; for (const a of [-2.8, 1]) ctx.fillRect(x + a * u, y - 9 * u, 1.4 * u, 4 * u);
+      shape([[x - 7 * u, y - 13 * u], [x, y - 23 * u], [x + 7 * u, y - 13 * u]], ROOF.palace);
+      strokes([[x + u, y - 21 * u, x + 2 * u, y - 14 * u], [x + 2.5 * u, y - 19 * u, x + 4 * u, y - 14 * u]]);
+      if (flies) { strokes([[x, y - 23 * u, x, y - 29 * u]]); shape([[x, y - 29 * u], [x + 6 * u, y - 27.5 * u], [x, y - 26 * u]], ROOF.tavern); }
+    }
+  }
+
+  // What stands where on a map: one building to a spot, made smaller where spots crowd together.
+  // Worked out once. null for a map that is indoors.
+  function plan(data) {
+    if (data.plan !== undefined) return data.plan;
+    const own = data.rooms.filter((r) => !r[8]);
+    // Pages cut out for one building are numbered from a thousand up.
+    const open = data.id < 1000 && !ENCLOSED.has(data.id) && (VILLAGES.has(data.id) || own.filter((r) => r[4] === 'outside').length * 2 >= own.length);
+    if (!open) return (data.plan = null);
+    const at = (x, y) => x + ',' + y;
+    // Rooms indoors that open on to one another are a floor plan, not a row of sheds.
+    const indoors = new Set(own.filter((r) => r[4] === 'inside').map((r) => at(r[1], r[2]))), through = new Set();
+    for (const l of data.links) {
+      const a = at(l[0], l[1]), b = at(l[2], l[3]);
+      if (a !== b && indoors.has(a) && indoors.has(b)) { through.add(a); through.add(b); }
+    }
+    // The room that says most about the place decides what is built there.
+    const says = (r) => (r[7] ? 4 : 0) + (r[6] ? 2 : 0) + (r[5] === 'shop' ? 1 : 0);
+    const spots = new Map();
+    // Whatever is inside a gatehouse is covered by it.
+    data.gates = gatehouses(data);
+    data.under = new Set();
+    for (const r of data.rooms) {
+      const where = at(r[1], r[2]), kind = buildingKind(r), had = spots.get(where);
+      if (data.gates.some((g) => g.inside(r))) { data.under.add(where); continue; }
+      if (!kind || OASIS.test(r[3]) || data.tents?.has(r[0]) || (kind === 'shed' && !r[8] && through.has(where))) continue;
+      if (!had || says(r) > says(had.r)) spots.set(where, { r, kind, size: 1 });
+    }
+    const all = [...spots.values()];
+    for (const s of all) {
+      let near = 13;
+      for (const o of all) if (o !== s) near = Math.min(near, Math.hypot(o.r[1] - s.r[1], o.r[2] - s.r[2]));
+      s.size = Math.max(0.55, near / 13);
+    }
+    // The University has one Tower of Art, at its main gate. Its other doors are plain halls.
+    for (const s of all.filter((o) => o.kind === 'university').sort((a, b) => b.r[1] - a.r[1]).slice(1)) s.kind = 'guild';
+    return (data.plan = spots);
+  }
+
+  // What a place offers, as a little pen drawing about two units across, centred on (0, 0).
+  const SIGNS = (() => {
+    const line = (c, ...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+    const solid = (c, ...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); c.stroke(); };
+    const ring = (c, x, y, radius, fill) => { c.beginPath(); c.arc(x, y, radius, 0, Math.PI * 2); if (fill) c.fill(); c.stroke(); };
+    return {
+      'Food': (c) => { c.beginPath(); c.ellipse(0, 0.2, 0.75, 0.55, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); line(c, -0.35, -0.2, -0.15, 0.05); line(c, 0.05, -0.3, 0.25, -0.05); },
+      'Weapons': (c) => { line(c, -0.6, -0.65, 0.5, 0.55); line(c, 0.6, -0.65, -0.5, 0.55); line(c, 0.15, 0.6, 0.65, 0.2); line(c, -0.15, 0.6, -0.65, 0.2); },
+      'Bar/alcohol': (c) => { solid(c, -0.55, -0.45, 0.3, -0.45, 0.3, 0.65, -0.55, 0.65); c.beginPath(); c.arc(0.3, 0.1, 0.33, -Math.PI / 2, Math.PI / 2); c.stroke(); line(c, -0.55, -0.15, 0.3, -0.15); },
+      'Armour': (c) => { solid(c, -0.6, -0.6, 0.6, -0.6, 0.5, 0.15, 0, 0.7, -0.5, 0.15); line(c, 0, -0.6, 0, 0.7); },
+      'Tools': (c) => { solid(c, -0.65, -0.6, 0.35, -0.6, 0.55, -0.2, -0.65, -0.2); line(c, -0.1, -0.2, -0.1, 0.7); },
+      'Hats/wigs': (c) => { solid(c, -0.45, 0.4, 0.05, -0.7, 0.45, 0.4); line(c, -0.75, 0.45, 0.75, 0.45); },
+      'Pets': (c) => { ring(c, 0, 0.3, 0.33, true); for (const [x, y] of [[-0.55, -0.15], [-0.2, -0.5], [0.2, -0.5], [0.55, -0.15]]) ring(c, x, y, 0.15, true); },
+      'Clothes': (c) => { solid(c, -0.25, -0.65, 0.25, -0.65, 0.2, -0.1, 0.65, 0.65, -0.65, 0.65, -0.2, -0.1); },
+      'Flowers': (c) => { for (let i = 0; i < 5; i++) ring(c, Math.cos(i * 1.257) * 0.38, Math.sin(i * 1.257) * 0.38 - 0.15, 0.25, true); ring(c, 0, -0.15, 0.15); line(c, 0, 0.45, 0, 0.75); },
+      'Shoes': (c) => { solid(c, -0.45, -0.65, 0.05, -0.65, 0.05, 0.1, 0.7, 0.3, 0.7, 0.6, -0.45, 0.6); },
+      'Smithy': (c) => { solid(c, -0.75, -0.4, 0.6, -0.4, 0.6, -0.1, 0.2, 0.05, 0.2, 0.3, 0.5, 0.6, -0.4, 0.6, -0.15, 0.3, -0.15, 0.05, -0.75, -0.4); },
+      'Jewellery': (c) => { solid(c, -0.4, -0.45, 0.4, -0.45, 0.72, -0.1, 0, 0.65, -0.72, -0.1); line(c, -0.72, -0.1, 0.72, -0.1); },
+      'Packs/boxes': (c) => { solid(c, -0.65, -0.35, 0.65, -0.35, 0.65, 0.6, -0.65, 0.6); line(c, -0.65, -0.35, -0.4, -0.65, 0.4, -0.65, 0.65, -0.35); line(c, 0, -0.65, 0, 0.6); },
+      'Furniture': (c) => { line(c, -0.4, -0.7, -0.4, 0.7); line(c, -0.4, 0.05, 0.45, 0.05, 0.45, 0.7); line(c, -0.4, -0.35, 0.05, -0.35, 0.05, 0.05); },
+      'Post office': (c) => { solid(c, -0.75, -0.45, 0.75, -0.45, 0.75, 0.55, -0.75, 0.55); line(c, -0.75, -0.45, 0, 0.1, 0.75, -0.45); },
+      'T-shop': (c) => { solid(c, -0.3, -0.6, 0.3, -0.6, 0.75, -0.25, 0.55, 0.05, 0.35, -0.08, 0.35, 0.65, -0.35, 0.65, -0.35, -0.08, -0.55, 0.05, -0.75, -0.25); },
+      'Bank/changer': (c) => { ring(c, 0, 0, 0.72, true); ring(c, 0, 0, 0.42); line(c, 0, -0.22, 0, 0.22); },
+      'Language': (c) => { c.beginPath(); c.ellipse(0, -0.15, 0.72, 0.5, 0, 0, Math.PI * 2); c.fill(); c.stroke(); line(c, -0.25, 0.3, -0.5, 0.7, 0.1, 0.35); },
+      'Job/mission': (c) => { solid(c, -0.45, -0.65, 0.45, -0.65, 0.45, 0.65, -0.45, 0.65); for (const y of [-0.3, 0, 0.3]) line(c, -0.22, y, 0.22, y); },
+      'Stationer': (c) => { c.beginPath(); c.moveTo(-0.55, 0.7); c.quadraticCurveTo(-0.2, -0.5, 0.65, -0.7); c.quadraticCurveTo(0.55, 0.15, -0.3, 0.35); c.fill(); c.stroke(); line(c, -0.55, 0.7, 0.3, -0.35); },
+    };
+  })();
+
+  // One building round the spot (x, y), u being one step of the picture.
+  function building(ctx, x, y, u, r, kind) {
+    const X = (n) => x + n * u, Y = (n) => y + n * u;
+    // The pen wavers, the same way every time a place is drawn.
+    let stroke = 0;
+    const waver = () => { const v = Math.sin(r[1] * 12.9898 + r[2] * 78.233 + ++stroke * 37.719) * 43758.5453; return (v - Math.floor(v) - 0.5) * u; };
+    const trace = (points) => {
+      const p = points.map(([a, b]) => [X(a) + waver() * 0.35, Y(b) + waver() * 0.35]);
+      ctx.beginPath(); ctx.moveTo(...p[0]);
+      for (let i = 1; i <= p.length; i++) {
+        const from = p[i - 1], to = p[i % p.length];
+        ctx.quadraticCurveTo((from[0] + to[0]) / 2 + waver() * 0.45, (from[1] + to[1]) / 2 + waver() * 0.45, ...to);
+      }
+    };
+    const shape = (points, fill) => { trace(points); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
+    const box = (a, b, wide, tall, fill) => shape([[a, b], [a + wide, b], [a + wide, b + tall], [a, b + tall]], fill);
+    // The shaded side is hatched, as the mountains are.
+    const hatch = (points) => {
+      if (u < 1.6) return;
+      ctx.save();
+      trace(points); ctx.clip();
+      ctx.lineWidth = Math.max(0.5, u * 0.16); ctx.strokeStyle = 'rgba(90,56,28,.6)';
+      ctx.beginPath();
+      for (let k = -24; k < 12; k += 1.1) { ctx.moveTo(X(k), Y(8)); ctx.lineTo(X(k + 11), Y(-16)); }
+      ctx.stroke();
+      ctx.restore();
+    };
+    const dome = (a, b, radius, fill) => {
+      ctx.beginPath(); ctx.arc(X(a), Y(b), radius * u, Math.PI, Math.PI * 2); ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(X(a), Y(b), radius * u * 0.62, Math.PI * 1.55, Math.PI * 1.95); ctx.stroke();
+    };
+    const dark = 'rgba(90,56,28,.82)', wall = '#efe0b4';
+    const door = (b = 2) => {
+      ctx.beginPath(); ctx.moveTo(X(-1), Y(5)); ctx.lineTo(X(-1), Y(b + 1)); ctx.arc(X(0), Y(b + 1), u, Math.PI, 0); ctx.lineTo(X(1), Y(5)); ctx.closePath();
+      ctx.fillStyle = dark; ctx.fill();
+    };
+    // A window is a small square of shadow with its glazing bars left pale.
+    const window_ = (a, b) => {
+      box(a, b, 1.7, 1.7, dark);
+      if (u < 2.4) return;
+      ctx.save(); ctx.strokeStyle = wall; ctx.lineWidth = u * 0.22;
+      ctx.beginPath(); ctx.moveTo(X(a + 0.85), Y(b)); ctx.lineTo(X(a + 0.85), Y(b + 1.7)); ctx.moveTo(X(a), Y(b + 0.85)); ctx.lineTo(X(a + 1.7), Y(b + 0.85)); ctx.stroke();
+      ctx.restore();
+    };
+    const windows = (at = 3.1, b = 0.7) => { window_(-at - 0.85, b); window_(at - 0.85, b); };
+    const flag = (a, b) => {
+      ctx.beginPath(); ctx.moveTo(X(a), Y(b)); ctx.lineTo(X(a + 0.1), Y(b - 3)); ctx.stroke();
+      shape([[a + 0.1, b - 3], [a + 2.6, b - 2.5], [a + 1.9, b - 2], [a + 2.4, b - 1.5], [a + 0.1, b - 1.6]], '#c0735a');
+    };
+    // A hanging sign, drawn with the same pen.
+    const sign = (a, b, radius) => {
+      const draw = SIGNS[r[6]?.icon];
+      if (!draw) return;
+      ctx.save();
+      ctx.translate(X(a), Y(b));
+      ctx.scale(radius * u, radius * u);
+      ctx.lineWidth = Math.max(0.6 / (radius * u), 0.16);
+      ctx.fillStyle = '#f8efd2';
+      ctx.beginPath(); ctx.arc(0, 0, 1.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d9b978';
+      draw(ctx);
+      ctx.restore();
+    };
+    const roof = ROOF[kind];
+    ctx.lineWidth = Math.max(0.6, u * 0.32); ctx.strokeStyle = PEN; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // A wash of shadow and a few strokes of ground.
+    ctx.fillStyle = 'rgba(112,74,40,.2)';
+    ctx.beginPath(); ctx.ellipse(X(1.2), Y(5), 6.8 * u, 1.5 * u, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    for (const [a, b, long] of [[-7, 5.3, 1.6], [5.6, 5.4, 2], [-3, 5.9, 2.4]]) { ctx.moveTo(X(a), Y(b)); ctx.lineTo(X(a + long), Y(b + waver() / u * 0.3)); }
+    ctx.stroke();
+
+    if (kind === 'garden') {
+      for (const [a, b, size] of [[-3.2, -0.6, 2.8], [3, 0, 2.5], [0, 1.8, 2.3]]) {
+        ctx.beginPath(); ctx.moveTo(X(a), Y(b + size)); ctx.lineTo(X(a), Y(5)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(X(a), Y(b), size * u, 0, Math.PI * 2);
+        ctx.fillStyle = '#a7a862'; ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(X(a + size * 0.3), Y(b + size * 0.15), size * u * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(70,58,24,.35)'; ctx.fill();
+      }
+    } else if (kind === 'university') {
+      // The Tower of Art, with the halls about its foot.
+      box(-7, 0, 14, 5, wall);
+      shape([[-7.6, 0], [-5.5, -2.2], [5.5, -2.2], [7.6, 0]], roof);
+      box(-2.4, -10, 4.8, 12, '#e6d3a4'); hatch([[0.5, -10], [2.4, -10], [2.4, 2], [0.5, 2]]);
+      shape([[-3.2, -10], [0, -15.2], [3.2, -10]], roof); hatch([[0, -15.2], [3.2, -10], [0, -10]]);
+      window_(-0.85, -8); window_(-0.85, -4.6); windows(4.6, 1.4); door(2.4);
+    } else if (kind === 'palace') {
+      box(-7.5, -1.5, 15, 6.5, wall); hatch([[3, -1.5], [7.5, -1.5], [7.5, 5], [3, 5]]);
+      dome(0, -1.5, 3.4, roof);
+      for (const a of [-7.5, 5]) { box(a, -4.5, 2.5, 9.5, '#e6d3a4'); shape([[a - 0.4, -4.5], [a + 1.25, -7.2], [a + 2.9, -4.5]], roof); }
+      flag(0, -4.9);
+      for (const a of [-4.4, -2.6, 1.6, 3.4]) box(a, 0.4, 0.9, 2.2, dark);
+      door(1.4);
+    } else if (kind === 'temple') {
+      box(-5, 0, 10, 5, wall);
+      dome(0, -2.4, 3, roof);
+      shape([[-6, 0], [0, -3.4], [6, 0]], roof); hatch([[0, -3.4], [6, 0], [0, 0]]);
+      for (const a of [-4.3, -1.9, 0.7, 3.1]) box(a, 0.6, 1.1, 3.8, '#f8efd2');
+      box(-5.8, 4.4, 11.6, 0.9, '#dcc596');
+    } else if (kind === 'guild') {
+      box(-5.5, -1.5, 11, 6.5, wall); hatch([[2.8, -1.5], [5.5, -1.5], [5.5, 5], [2.8, 5]]);
+      shape([[-6.2, -1.5], [-3.6, -5.2], [3.6, -5.2], [6.2, -1.5]], roof); hatch([[0.4, -5.2], [3.6, -5.2], [6.2, -1.5], [0.4, -1.5]]);
+      flag(0, -5.2);
+      windows(3.3, 0.2); door(1.8); sign(0, -3.2, 1.9);
+    } else if (kind === 'civic') {
+      box(-5, -0.5, 10, 5.5, wall);
+      shape([[-6, -0.5], [0, -5.6], [6, -0.5]], roof); hatch([[0, -5.6], [6, -0.5], [2.4, -0.5]]);
+      for (const a of [-4.4, -2.4, 1.5, 3.5]) box(a, 0.2, 0.9, 4.2, '#f8efd2');
+      door(2); sign(0, -2.3, 2.1);
+    } else if (kind === 'workshop') {
+      box(-5.5, -0.5, 11, 5.5, '#e2cc98');
+      shape([[-5.5, -0.5], [-5.5, -4.5], [-1.8, -0.5], [-1.8, -4.5], [1.9, -0.5], [1.9, -4.5], [5.5, -0.5]], roof);
+      box(-3.6, 1.4, 4.2, 3.6, dark); window_(2.3, 0.9); sign(3.4, -2.2, 1.9);
+    } else if (kind === 'stall') {
+      for (const a of [-3.8, 3.4]) box(a, -1.6, 0.5, 6.6, '#c9ae86');
+      box(-4.4, 2, 8.8, 2, '#e2cc98');
+      // A peaked cloth, striped in the colour of what is sold.
+      const cloth = ROOF[{ 'Eat/drink': 'tavern', Services: 'civic', Crafts: 'workshop', 'Player shop': 'player', 'General shop': 'general' }[r[6]?.kind] || 'shop'];
+      for (let i = 0; i < 4; i++) {
+        const a = -5 + i * 2.5;
+        shape([[-2.4 + i * 1.2, -4], [-1.2 + i * 1.2, -4], [a + 2.5, -1.2], [a + 1.25, -0.4], [a, -1.2]], i % 2 ? '#f8efd2' : cloth);
+      }
+      sign(0, -2.2, 1.5);
+    } else if (kind === 'shop' || kind === 'general' || kind === 'player') {
+      box(-5, -3.6, 10, 8.6, wall); hatch([[2.8, -3.6], [5, -3.6], [5, 5], [2.8, 5]]);
+      box(-5.6, -4.9, 11.2, 1.5, roof);
+      box(-4, 1.8, 4.4, 2.4, dark); box(1.4, 1.6, 2.2, 3.4, dark);
+      // A scalloped awning, every other cloth washed.
+      for (let i = 0; i < 5; i++) {
+        const a = -5.2 + i * 2.08;
+        shape([[a, -0.5], [a + 2.08, -0.5], [a + 2.08, 0.8], [a + 1.04, 1.5], [a, 0.8]], i % 2 ? '#f8efd2' : roof);
+      }
+      sign(0, -2, 1.5);
+    } else if (kind === 'tavern') {
+      box(2.6, -5.4, 1.7, 3.6, '#c9ae86');
+      box(-5, -0.5, 10, 5.5, wall);
+      // Timbers.
+      ctx.beginPath();
+      for (const a of [-1.9, 1.9]) { ctx.moveTo(X(a), Y(-0.5)); ctx.lineTo(X(a), Y(5)); }
+      ctx.stroke();
+      shape([[-6, -0.5], [-1.5, -5.4], [1.5, -5.4], [6, -0.5]], roof); hatch([[0.6, -5.4], [1.5, -5.4], [6, -0.5], [0.6, -0.5]]);
+      windows(3.4, 0.8); door(); sign(0, -2.7, 2);
+    } else if (kind === 'shed') {
+      box(-3.4, 1, 6.8, 4, '#e2cc98');
+      shape([[-4.2, 1], [0, -2.4], [4.2, 1]], roof); hatch([[0, -2.4], [4.2, 1], [0.5, 1]]);
+      box(-0.8, 2.5, 1.6, 2.5, dark);
+    } else {
+      box(-4.6, -0.2, 9.2, 5.2, wall);
+      shape([[-5.6, -0.2], [0, -5.1], [5.6, -0.2]], roof); hatch([[0, -5.1], [5.6, -0.2], [1.4, -0.2]]);
+      windows(2.8, 1.1); door(2);
+      const letter = { 'Player house': 'P', 'Club house': 'C' }[r[6]?.kind];
+      if (letter && u >= 1.6) {
+        ctx.fillStyle = PEN; ctx.font = `bold ${2.8 * u}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(letter, X(-0.7), Y(-1.8));
+      }
+      sign(0, -2.2, 1.8);
+    }
+  }
+
   // bare: no paper or grid, for drawing several maps on one sheet.
   // most caps how big roads and rooms grow when a map is zoomed far in.
   function draw(ctx, data, image, sx, sy, scale, w, h, bare = false, most = Infinity) {
@@ -571,9 +937,18 @@ const MapStyle = (() => {
     // On the world map the city's own streets are set here instead.
     if (!bare) cities(ctx, data, sx, sy, scale, w, h);
 
+    // Where buildings are drawn, one stands on each spot, whatever number of rooms share it.
+    const town = z >= 1.1 ? plan(data) : null, standing = [];
+    const gates = town ? data.gates : [], hidden = (r) => Boolean(town) && data.under.has(r[1] + ',' + r[2]);
     for (const r of data.rooms) {
       const x = sx(r[1]), y = sy(r[2]);
       if (!seen(x, y) || shore.has(r[1] + ',' + r[2]) || data.tents?.has(r[0])) continue;
+      if (hidden(r)) continue;
+      const spot = town?.get(r[1] + ',' + r[2]);
+      if (spot) {
+        if (spot.r === r) standing.push({ ...spot, x, y, u: z * spot.size });
+        continue;
+      }
       const block = (size, fill) => {
         ctx.fillStyle = fill; ctx.strokeStyle = '#4a3820'; ctx.lineWidth = z < 0.5 ? z * 0.6 : Math.max(1, z * 0.6);
         ctx.beginPath(); ctx.roundRect(x - size * z / 2, y - size * z / 2, size * z, size * z, 2 * z); ctx.fill(); ctx.stroke();
@@ -585,9 +960,12 @@ const MapStyle = (() => {
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(image, bx, by, bw, bh, left, top, side, side);
         } else {
-          r[6].fill.forEach((colour, n) => {
+          // One colour is one block: quarters would leave a seam across it.
+          const plainly = r[6].fill.every((colour) => colour === r[6].fill[0]);
+          (plainly ? [r[6].fill[0]] : r[6].fill).forEach((colour, n) => {
+            const part = plainly ? side : side / 2;
             ctx.fillStyle = '#' + colour;
-            ctx.fillRect(left + (n % 2) * side / 2, top + (n > 1 ? side / 2 : 0), side / 2, side / 2);
+            ctx.fillRect(left + (n % 2) * side / 2, top + (n > 1 ? side / 2 : 0), part, part);
           });
           const letter = { 'Player house': 'P', 'Player shop': 'P', 'Club house': 'C' }[r[6].kind];
           if (letter && z >= 0.8) {
@@ -612,6 +990,10 @@ const MapStyle = (() => {
       }
     }
 
+    // Nearer ones stand in front of those behind.
+    standing.sort((a, b) => a.y - b.y || a.x - b.x);
+    for (const s of standing) building(ctx, s.x, s.y, s.u, s.r, s.kind);
+    for (const g of gates) if (seen(sx(g.box[0]), sy(g.box[1])) || seen(sx(g.box[2]), sy(g.box[3]))) gatehouse(ctx, g, sx, sy, z);
     // His boats, at the quays.
     for (const [bx, by] of data.ships || []) {
       const x = sx(bx), y = sy(by);
@@ -641,8 +1023,19 @@ const MapStyle = (() => {
     const size = Math.max(11, Math.min(17, 16 * scale));
     for (const [name, x, y] of (data.quiet ? [] : data.towns || [])) label(name, sx(x), sy(y), `bold ${size}px Georgia, serif`, '#5a1f0c');
     // What has been named, so that the same name is not written twice side by side.
-    const said = [], plain = (text) => text.toLowerCase().replace(/[^a-z]/g, '');
+    const said = [], places = [], plain = (text) => text.toLowerCase().replace(/[^a-z]/g, '');
     const already = (text, x, y) => said.some(([t, a, b]) => t === plain(text) && Math.hypot(a - x, b - y) < 60 * z + 40);
+    // The ground each building covers, for his lettering to keep off.
+    const walls = standing.map((s) => [s.x - 6 * s.u, s.y - 5.2 * s.u, s.x + 6 * s.u, s.y + 5.5 * s.u]);
+    // Each gate is named across its walk.
+    for (const g of gates) {
+      walls.push([sx(g.box[0]) - 6 * z, sy(g.box[1]) - 20 * z, sx(g.box[2]) + 6 * z, sy(g.box[3])]);
+      if (!g.name) continue;
+      const x = sx((g.box[0] + g.box[2]) / 2), y = sy((g.box[1] + g.box[3]) / 2) - 4 * z;
+      label(g.name, x, y, `bold ${Math.max(11, Math.min(18, 5 * z))}px Georgia, serif`, '#5a1f0c');
+      said.push([plain(g.name), x, y]);
+    }
+    const over = (b) => (a) => b[0] < a[2] && b[2] > a[0] && b[1] < a[3] && b[3] > a[1];
     // Quow's own lettering, where he put it: streets, shops, places and his lists.
     const lettering = () => {
       if (z < 0.55 || data.quiet) return;
@@ -650,17 +1043,28 @@ const MapStyle = (() => {
       for (const w of data.words || []) {
         // A long list only when close enough to read it.
         if (w.lines.length > 3 && z < 1.4) continue;
-        const x = sx(w.x), y = sy(w.y + 3), end = y + (w.lines.length - 1) * tall;
+        let x = sx(w.x), y = sy(w.y + 3);
+        let end = y + (w.lines.length - 1) * tall;
         if (x < -120 || x > ctx.canvas.clientWidth + 120 || end < -40 || y > ctx.canvas.clientHeight + 40) continue;
         const name = w.lines.join(' ');
         if (already(name, x, y)) continue;
         ctx.font = w.kind === 'street' ? `italic bold ${size}px Georgia, serif` : `600 ${size}px "Segoe UI", sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const half = Math.max(...w.lines.map((l) => ctx.measureText(l).width)) / 2 + 2;
-        const box = [x - half, y - size / 2, x + half, end + size / 2];
+        let box = [x - half, y - size / 2, x + half, end + size / 2];
+        // His words stood beside small squares: a building in the way pushes them clear of it.
+        const wall = walls.find(over(box));
+        if (wall) {
+          const across = (wall[0] + wall[2]) / 2, down = (wall[1] + wall[3]) / 2;
+          const nx = Math.abs(x - across) <= 2 * z ? x : x < across ? wall[0] - half - 1 : wall[2] + half + 1;
+          const ny = nx !== x ? y : y < down ? wall[1] - size / 2 - 1 - (end - y) : wall[3] + size / 2 + 1;
+          const moved = [nx - half, ny - size / 2, nx + half, ny + (end - y) + size / 2];
+          if (!walls.some(over(moved)) && !used.some(over(moved))) { end += ny - y; x = nx; y = ny; box = moved; }
+        }
         if (used.some((u) => box[0] < u[2] && box[2] > u[0] && box[1] < u[3] && box[3] > u[1])) continue;
         used.push(box);
         said.push([plain(name), x, y]);
+        if (w.kind === 'place') places.push([plain(name), x, y]);
         ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(253,246,227,.92)';
         ctx.fillStyle = w.kind === 'street' ? '#6b4526' : w.kind === 'warn' ? '#96200c' : '#2c1606';
         w.lines.forEach((line, n) => { ctx.strokeText(line, x, y + n * tall); ctx.fillText(line, x, y + n * tall); });
@@ -669,7 +1073,8 @@ const MapStyle = (() => {
     if (z >= 0.6) {
       for (const s of data.labels) {
         const x = sx(s.x), y = sy(s.y);
-        if (!seen(x, y)) continue;
+        // A gate is named on its roof, so not again on the road through it.
+        if (!seen(x, y) || gates.some((g) => g.name === s.name)) continue;
         // Sized to sit on the road, and left out until the stretch is long enough to hold it.
         const size = Math.max(9, Math.min(14, 4.5 * z));
         ctx.font = `bold ${size}px Georgia, serif`;
@@ -737,7 +1142,12 @@ const MapStyle = (() => {
     // Buildings entered from here are named, like "Mended Drum".
     if (!indoors && z >= 1.4) {
       for (const r of data.rooms) {
-        if (r[7] && !already(r[7], sx(r[1]), sy(r[2]))) label(r[7].length > 26 ? r[7].slice(0, 25) + '…' : r[7], sx(r[1]), sy(r[2]) - 9 * z, 'bold 11px "Segoe UI", sans-serif', '#3a1808');
+        // "Fools' Guild" is not written over a square his own "Fools" already names.
+        const named = r[7] && places.some(([t, a, b]) => t.length > 3 && plain(r[7]).includes(t) && Math.hypot(a - sx(r[1]), b - sy(r[2])) < 30 * z);
+        if (hidden(r)) continue;
+        // The Tower of Art stands where the name would go, so it is written underneath.
+        const lift = town && r[7] === 'Unseen University' ? 9 : -9;
+        if (r[7] && !named && !already(r[7], sx(r[1]), sy(r[2]))) label(r[7].length > 26 ? r[7].slice(0, 25) + '…' : r[7], sx(r[1]), sy(r[2]) + lift * z, 'bold 11px "Segoe UI", sans-serif', '#3a1808');
       }
     }
     // Numbered squares carry their names. Those rooms then need no other label.
@@ -750,12 +1160,14 @@ const MapStyle = (() => {
     if (!indoors && z >= 2.5) {
       for (const r of data.rooms) {
         const m = r[6];
-        if (m && !r[7] && !named(r) && !/House$/i.test(m.kind)) label(m.icon || m.kind, sx(r[1]), sy(r[2]) + 9 * z, '11px "Segoe UI", sans-serif', '#3a2a18');
+        if (m && !r[7] && !named(r) && !hidden(r) && !/House$/i.test(m.kind)) label(m.icon || m.kind, sx(r[1]), sy(r[2]) + 9 * z, '11px "Segoe UI", sans-serif', '#3a2a18');
       }
     }
     if (!indoors && z >= 3.5) {
       for (const r of data.rooms) {
-        if (!r[7] && !named(r) && (r[4] === 'inside' || r[5])) label(r[3].length > 30 ? r[3].slice(0, 29) + '…' : r[3], sx(r[1]), sy(r[2]) + 8 * z, '11px "Segoe UI", sans-serif', '#3a2a18');
+        // Houses keep to their square, and a passer-by with something to sell does not name a street.
+        const indoor = r[4] === 'inside' && !/House$/i.test(r[6]?.kind || '');
+        if (!r[7] && !named(r) && !hidden(r) && (indoor || r[5] === 'shop')) label(r[3].length > 30 ? r[3].slice(0, 29) + '…' : r[3], sx(r[1]), sy(r[2]) + 8 * z, '11px "Segoe UI", sans-serif', '#3a2a18');
       }
     }
     ctx.textBaseline = 'alphabetic';

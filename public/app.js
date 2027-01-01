@@ -1593,17 +1593,39 @@ for (const d of document.querySelectorAll('details.moneytool')) {
 
 // ---------------- taxi ----------------
 const ringsUsed = () => JSON.parse(localStorage.getItem('taxirings') || '[]');
+const oneWord = (v) => /^[\w'-]+$/.test(v);
+const OTHER = '+';
+// The scanned rings by region, under the ones you use most. Your taxi alias takes one word,
+// so a ring with a longer name is shown but cannot be picked.
+function drawTaxiRings() {
+  const pick = $('#tring');
+  // An open list is not rebuilt under the pointer.
+  if (document.activeElement === pick && pick.options.length) return;
+  const was = pick.value;
+  const option = (name) => el('option', { value: name, textContent: name + (oneWord(name) ? '' : ' (more than one word)'), disabled: !oneWord(name) });
+  const group = (label, names) => (names.length ? [el('optgroup', { label }, ...names.map(option))] : []);
+  const names = [...new Set(user.rings.map((r) => r.name))].sort((a, b) => a.localeCompare(b));
+  pick.replaceChildren(
+    el('option', { value: '', textContent: names.length ? 'Pick a ring…' : 'No rings scanned yet' }),
+    ...group('Used lately', ringsUsed().slice(0, 5)),
+    ...group('Favourites', user.favourites.filter((n) => names.includes(n))),
+    ...[...regions(), UNSORTED].flatMap((region) => group(region, names.filter((n) => regionOf(n) === region))),
+    el('option', { value: OTHER, textContent: 'Other word…' }));
+  pick.value = was;
+  if (pick.selectedIndex < 0) pick.value = '';
+  $('#totherbox').hidden = pick.value !== OTHER;
+}
 function drawTaxi() {
-  $('#trings').replaceChildren(...ringsUsed().map((r) => el('option', { value: r })));
+  drawTaxiRings();
   $('#tbuttons').replaceChildren(...user.taxi.map((b) => el('button', { type: 'button', textContent: b.label, title: b.cmd, onclick: () => taxi(b) })));
 }
 // Your aliases read one word for each blank, so anything longer would be cut short.
 function taxi(b) {
-  const values = { p: $('#tpassenger'), r: $('#tring') };
+  const values = { p: $('#tpassenger'), r: $('#tring').value === OTHER ? $('#tother') : $('#tring') };
   for (const [key, box] of Object.entries(values)) {
     const v = box.value.trim();
-    if (b.cmd.includes(`{${key}}`) && !/^[\w'-]+$/.test(v)) {
-      $('#tnote').textContent = (key === 'p' ? 'Passenger' : 'Ring') + (v ? ' must be a single word.' : ': fill this in first.');
+    if (b.cmd.includes(`{${key}}`) && !oneWord(v)) {
+      $('#tnote').textContent = (key === 'p' ? 'Passenger' : 'Ring') + (v ? ' must be a single word.' : box.tagName === 'SELECT' ? ': pick one first.' : ': fill this in first.');
       return box.focus();
     }
   }
@@ -1615,6 +1637,12 @@ function taxi(b) {
   }
   send({ t: 'input', line: b.cmd.replaceAll('{p}', values.p.value.trim()).replaceAll('{r}', ring) });
 }
+$('#tring').onchange = () => {
+  const other = $('#tring').value === OTHER;
+  $('#totherbox').hidden = !other;
+  $('#tnote').textContent = '';
+  if (other) $('#tother').focus();
+};
 // The last person to send you a tell, one click from being the passenger.
 function noteAsker(e) {
   const m = e.kind === 'tell' && /^(?:> )?(?!You )([A-Z][\w'-]*)\b.*?\b(?:tells|asks|exclaims to)\b.*?\byou\b/.exec(e.text);

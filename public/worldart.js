@@ -336,6 +336,132 @@ const WorldArt = (() => {
     return lines;
   }
 
+  // ---- rivers, as water runs ----
+  // The picture's stair-stepped threads, eased into curves that wander a little, thin at the
+  // source and wider with all that joins them. Worked out in Disc pixels.
+  function courses(lines) {
+    const nodes = new Map();
+    const node = (x, y) => {
+      const key = x.toFixed(1) + ',' + y.toFixed(1);
+      if (!nodes.has(key)) nodes.set(key, { x, y, to: new Set() });
+      return nodes.get(key);
+    };
+    for (const list of lines.values()) {
+      for (const [ax, ay, bx, by] of list) {
+        const a = node(ax, ay), b = node(bx, by);
+        if (a !== b) { a.to.add(b); b.to.add(a); }
+      }
+    }
+    // How many squares off open water lies: a river is followed up from the end nearest it.
+    const shore = ({ x, y }) => {
+      const cx = (x / STEP) | 0, cy = (y / STEP) | 0;
+      for (let r = 0; r <= 12; r++) {
+        for (let j = -r; j <= r; j++) {
+          for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : 2 * r || 1) {
+            if (art.grid[(cy + j) * art.w + cx + i] === SEA) return r;
+          }
+        }
+      }
+      return 99;
+    };
+    const out = [], done = new Set();
+    for (const first of nodes.values()) {
+      if (done.has(first)) continue;
+      const whole = [first];
+      done.add(first);
+      for (let i = 0; i < whole.length; i++) for (const n of whole[i].to) if (!done.has(n)) { done.add(n); whole.push(n); }
+      const ends = whole.filter((n) => n.to.size === 1).map((n) => [shore(n), n]).sort((a, b) => a[0] - b[0]);
+      const root = ends.length ? ends[0][1] : first;
+      const order = [root], seen = new Set(order);
+      for (const n of whole) { n.up = []; n.flow = 0; }
+      for (let i = 0; i < order.length; i++) {
+        for (const n of order[i].to) if (!seen.has(n)) { seen.add(n); order.push(n); order[i].up.push(n); }
+      }
+      // The water at a place is all the river there is above it.
+      for (let i = order.length - 1; i >= 0; i--) {
+        for (const n of order[i].up) order[i].flow += n.flow + Math.hypot(n.x - order[i].x, n.y - order[i].y);
+      }
+      if (root.flow < 6) continue;
+      for (const from of order) {
+        if (from !== root && from.up.length === 1) continue;
+        for (let next of from.up) {
+          const path = [from, next];
+          while (next.up.length === 1) path.push(next = next.up[0]);
+          wind(path, out);
+        }
+      }
+    }
+    return out;
+  }
+
+  function wind(path, out) {
+    // Even steps first, so that a long straight reach bends as readily as a short one.
+    const pts = [[path[0].x, path[0].y, path[0].flow]];
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i], steps = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 1.5));
+      for (let k = 1; k <= steps; k++) {
+        const t = k / steps;
+        pts.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.flow + (b.flow - a.flow) * t]);
+      }
+    }
+    for (let pass = 0; pass < 4; pass++) {
+      let before = pts[0].slice();
+      for (let i = 1; i < pts.length - 1; i++) {
+        const here = pts[i].slice();
+        for (const k of [0, 1]) pts[i][k] = (before[k] + 2 * here[k] + pts[i + 1][k]) / 4;
+        before = here;
+      }
+    }
+    const along = [0];
+    for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const long = along[along.length - 1], phase = 6.3 * hash(pts[0][0] | 0, pts[0][1] | 0, 7);
+    // It wanders, but not at its ends, where it meets the others.
+    const bent = pts.map(([x, y, flow], i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], gap = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const s = along[i], sway = 1.1 * (Math.sin(s / 2.6 + phase) + 0.5 * Math.sin(s / 1.15 + 2 * phase)) * Math.min(1, s / 6, (long - s) / 6);
+      return [x - ((b[1] - a[1]) / gap) * sway, y + ((b[0] - a[0]) / gap) * sway, flow];
+    });
+    for (let i = 0; i < bent.length - 1; i += 8) {
+      const piece = bent.slice(i, i + 9), xs = piece.map((q) => q[0]), ys = piece.map((q) => q[1]);
+      const size = Math.round(7 * Math.sqrt(Math.min(1, piece[piece.length >> 1][2] / 260)));
+      out.push({ piece, size, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+    }
+  }
+
+  // How broad a reach of this size is drawn, in screen pixels.
+  const broad = (size, u) => Math.max(0.6 + size / 5, Math.min(1.5 + size * 1.25, u * (0.7 + size * 0.42)));
+
+  function rivering(ctx, sx, sy, u, x0, y0, x1, y1) {
+    if (art.flow?.from !== art.rivers) art.flow = { from: art.rivers, list: courses(art.rivers) };
+    const sizes = Array.from({ length: 8 }, () => []);
+    for (const c of art.flow.list) {
+      if (c.box[2] > x0 - 10 && c.box[0] < x1 + 10 && c.box[3] > y0 - 10 && c.box[1] < y1 + 10) sizes[c.size].push(c.piece);
+    }
+    const width = (size) => broad(size, u);
+    const pass = (thick, colour, dash = []) => {
+      ctx.strokeStyle = colour; ctx.setLineDash(dash);
+      sizes.forEach((pieces, size) => {
+        const wide = thick(width(size));
+        if (!pieces.length || !wide) return;
+        ctx.lineWidth = wide;
+        ctx.beginPath();
+        for (const p of pieces) {
+          ctx.moveTo(sx(p[0][0]), sy(p[0][1]));
+          for (let i = 1; i < p.length - 1; i++) ctx.quadraticCurveTo(sx(p[i][0]), sy(p[i][1]), sx((p[i][0] + p[i + 1][0]) / 2), sy((p[i][1] + p[i + 1][1]) / 2));
+          ctx.lineTo(sx(p[p.length - 1][0]), sy(p[p.length - 1][1]));
+        }
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+    };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // Damp ground either side, the inked banks, the water, and light on the broader reaches.
+    pass((w) => w * 2.4 + 3, 'rgba(128,148,88,.17)');
+    pass((w) => w + Math.max(0.8, Math.min(2.4, u * 0.9)), '#4f7686');
+    pass((w) => w, '#92c2e2');
+    pass((w) => (w > 4 ? w * 0.18 : 0), 'rgba(232,244,244,.9)', [9, 14]);
+  }
+
   // ---- roads, drawn as a traveller would mark them ----
   // Single paths joined end to end into as few long lines as they will make.
   function chain(links) {
@@ -487,7 +613,7 @@ const WorldArt = (() => {
   // busy holds the Disc squares that have rooms on them, so nothing is drawn over the streets.
   function draw(ctx, sx, sy, u, w, h, busy) {
     if (!(u > 0)) return;
-    const { ground, wash, coasts, rivers: streams, block, far } = art;
+    const { ground, wash, coasts, block, far } = art;
     const x0 = -sx(0) / u, y0 = -sy(0) / u, x1 = x0 + w / u, y1 = y0 + h / u;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
@@ -514,7 +640,7 @@ const WorldArt = (() => {
     };
     trace(Math.max(3, Math.min(16, 12 * u)), 'rgba(120,150,150,.35)');
     trace(Math.max(1, Math.min(3, 1.6 * u)), INK);
-    trace(Math.max(1, Math.min(5, 2.4 * u)), '#5f8c9c', streams);
+    rivering(ctx, sx, sy, u, x0, y0, x1, y1);
 
     for (const [kind, gap, size, often, pen] of SYMBOLS) {
       // Zoomed out, fewer and larger drawings stand for the many.
@@ -603,6 +729,7 @@ const WorldArt = (() => {
       const inside = (x, y) => Math.hypot(x - centre[0], y - centre[1]) < radius;
       // The Disc's own line of this river would run on under the streets.
       for (const [key, list] of art.rivers) art.rivers.set(key, list.filter(([x1, y1, x2, y2]) => !inside((x1 + x2) / 2, (y1 + y2) / 2)));
+      art.flow = null;
       const points = [...art.rivers.values()].flat().flatMap(([x1, y1, x2, y2]) => [[x1, y1], [x2, y2]]);
       for (const [px, py, wide, onto] of p.mouths) {
         const from = [px * p.scale + p.ox, py * p.scale + p.oy], at = toDisc(from);
@@ -615,7 +742,13 @@ const WorldArt = (() => {
           const gap = (q) => Math.hypot(q[0] - at[0], q[1] - at[1]);
           end = points.filter(([x, y]) => x > at[0] && !inside(x, y)).sort((a, b) => gap(a) - gap(b))[0];
         }
-        if (end) out.push({ from, to: [disc.x + end[0] * disc.scale, disc.y + end[1] * disc.scale], wide: wide * p.scale, sea: onto === 'sea' });
+        // The link takes the place of the Disc's line below where it joins, or there would be two.
+        if (end && onto !== 'sea') {
+          const reach = Math.hypot(end[0] - centre[0], end[1] - centre[1]);
+          const below = (x, y) => x > centre[0] && Math.hypot(x - centre[0], y - centre[1]) < reach;
+          for (const [key, list] of art.rivers) art.rivers.set(key, list.filter(([x1, y1, x2, y2]) => !below((x1 + x2) / 2, (y1 + y2) / 2)));
+        }
+        if (end) out.push({ from, to: [disc.x + end[0] * disc.scale, disc.y + end[1] * disc.scale], wide: wide * p.scale, sea: onto === 'sea', join: end });
       }
     }
     return out;
@@ -626,9 +759,14 @@ const WorldArt = (() => {
     ctx.save();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const line = Math.max(1, Math.min(5, 2.4 * u));
-    for (const { from, to, wide, sea } of list) {
+    for (const { from, to, wide, sea, join } of list) {
       const a = [sx(from[0]), sy(from[1])], b = [sx(to[0]), sy(to[1])];
-      const start = wide * z, finish = sea ? wide * z * 2 : line;
+      // Where it meets a river it is as broad as that river is there.
+      let size = 0, near = Infinity;
+      if (!sea) {
+        for (const c of art.flow?.list || []) for (const [x, y] of c.piece) { const gap = Math.hypot(x - join[0], y - join[1]); if (gap < near) { near = gap; size = c.size; } }
+      }
+      const start = wide * z, finish = sea ? wide * z * 2 : broad(size, u);
       const c1 = [a[0] + (sea ? (b[0] - a[0]) * 0.5 : Math.max(16 * z, (b[0] - a[0]) * 0.5)), a[1]], c2 = sea ? [b[0] - (b[0] - a[0]) * 0.3, b[1]] : [b[0], b[1] + (a[1] - b[1]) * 0.6];
       const left = [], right = [];
       for (let i = 0; i <= 24; i++) {
@@ -636,19 +774,21 @@ const WorldArt = (() => {
         const at = (k) => v * v * v * a[k] + 3 * v * v * t * c1[k] + 3 * v * t * t * c2[k] + t * t * t * b[k];
         const lean = (k) => v * v * (c1[k] - a[k]) + 2 * v * t * (c2[k] - c1[k]) + t * t * (b[k] - c2[k]);
         const x = at(0), y = at(1), dx = lean(0), dy = lean(1), length = Math.hypot(dx, dy) || 1;
-        const half = (start + (finish - start) * t) / 2, nx = (-dy / length) * half, ny = (dx / length) * half;
-        left.push([x + nx, y + ny]); right.push([x - nx, y - ny]);
+        const half = (start + (finish - start) * t) / 2, nx = -dy / length, ny = dx / length;
+        // Inland it wanders as the other rivers do.
+        const sway = sea ? 0 : 1.6 * u * Math.sin(t * 17) * Math.min(1, t * 4, (1 - t) * 4);
+        left.push([x + nx * (sway + half), y + ny * (sway + half)]); right.push([x + nx * (sway - half), y + ny * (sway - half)]);
       }
       const colour = ctx.createLinearGradient(...a, ...b);
       colour.addColorStop(0, '#92c2e2');
       if (sea) { colour.addColorStop(0.55, '#a9c6d4'); colour.addColorStop(1, 'rgba(183,202,198,0)'); }
-      else colour.addColorStop(1, '#5f8c9c');
+      else colour.addColorStop(1, '#92c2e2');
       ctx.fillStyle = colour;
       ctx.beginPath();
       [...left, ...[...right].reverse()].forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
       ctx.fill();
       // Its two banks, inked like the other rivers.
-      ctx.strokeStyle = '#5f8c9c'; ctx.lineWidth = Math.max(1, line * 0.45);
+      ctx.strokeStyle = '#4f7686'; ctx.lineWidth = Math.max(0.6, Math.min(1.2, u * 0.45));
       for (const bank of sea ? [left.slice(0, 17), right.slice(0, 17)] : [left, right]) {
         ctx.beginPath();
         bank.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
