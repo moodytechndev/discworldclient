@@ -101,6 +101,42 @@ const MapStyle = (() => {
     }
   }
 
+  // The district key and shop lists have blue rules too. Water is drawn on the bare white of a
+  // map: a blue bar with colour all round it, or a blue line that frames a box, is not water.
+  function noKeys(mask, d, w, h) {
+    const seen = new Uint8Array(w * h);
+    for (let start = 0; start < w * h; start++) {
+      if (!mask[start] || seen[start]) continue;
+      const shape = [start];
+      let left = w, right = 0, top = h, bottom = 0;
+      seen[start] = 1;
+      for (let k = 0; k < shape.length; k++) {
+        const i = shape[k], x = i % w, y = (i - x) / w;
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, ny = y + dy, n = ny * w + nx;
+            if (nx >= 0 && ny >= 0 && nx < w && ny < h && mask[n] && !seen[n]) { seen[n] = 1; shape.push(n); }
+          }
+        }
+      }
+      if (Math.max(right - left, bottom - top) < 40) continue;
+      let white = 0, around = 0, edge = 0;
+      for (const i of shape) {
+        const x = i % w, y = (i - x) / w;
+        if (Math.min(x - left, right - x, y - top, bottom - y) <= 4) edge++;
+        for (const [dx, dy] of [[0, -4], [0, 4], [-4, 0], [4, 0]]) {
+          const n = (y + dy) * w + x + dx, k = n * 4;
+          if (x + dx < 0 || x + dx >= w || y + dy < 0 || y + dy >= h || mask[n]) continue;
+          around++;
+          if (d[k + 3] < 50 || Math.min(d[k], d[k + 1], d[k + 2]) > 235) white++;
+        }
+      }
+      const boxed = Math.min(right - left, bottom - top) >= 30 && edge >= shape.length * 0.97;
+      if (boxed || white < around * 0.3) for (const i of shape) mask[i] = 0;
+    }
+  }
+
   // Quow draws these cities as circles with the region's roads running into them. They have no
   // rooms on the region's map, so they are drawn here. By map: name, and where on its picture.
   const CITIES = {
@@ -473,6 +509,7 @@ const MapStyle = (() => {
     for (const line of data.walled ? [] : LINES) {
       const mask = maskOf(line.colours);
       if (!mask) continue;
+      noKeys(mask, d, w, h);
       if (REGIONS.has(data.id)) data.streams = streams(data, mask.slice(), w, h);
       data.basins = basins(data);
       longOnly(mask, w, h, 40);
@@ -528,6 +565,124 @@ const MapStyle = (() => {
     if (mark === 'Crafts') return 'workshop';
     if (mark) return 'house';
     return r[8] || r[4] === 'inside' ? 'shed' : null;
+  }
+
+  // What kind of way runs through a room, as far as its name tells.
+  function wayOf(name) {
+    if (/\b(under|underneath|below|beneath|near|beside|junction|intersection|approaching|outside|before|towards?|leading|(west|east|north|south) of)\b/i.test(name)) return null;
+    if (/\bbridge\b(?! (street|lane|road|way))/i.test(name)) return 'bridge';
+    if (/\b(pier|jetty|wharf|boardwalk|landing stage)\b/i.test(name)) return 'planks';
+    if (/\b(docks?|quay)\b/i.test(name) && !/\b(road|street|walk|way|lane|avenue)\b/i.test(name)) return 'planks';
+    if (/\b(steps|stairs|stairway)\b/i.test(name)) return 'steps';
+    if (/^(an? |the )?((city|town) )?walls?$|^(on |atop |on top of )(the )?(city |town )?walls?\b|\bcity walls? (north|south|east|west)\b/i.test(name)) return 'wall';
+    if (/\b(track|trail|footpath|path)\b/i.test(name) && !/\b(road|street)\b/i.test(name)) return 'dirt';
+    return null;
+  }
+
+  // Where the picture has water, so a street laid across it can be given a bridge.
+  function waterOf(data) {
+    const layer = data.scenery;
+    if (!layer) return () => 0;
+    const { data: d } = layer.getContext('2d').getImageData(0, 0, layer.width, layer.height), w = layer.width, h = layer.height;
+    const at = (x, y, colour) => {
+      const i = (Math.round(y) * w + Math.round(x)) * 4;
+      return x >= 0 && y >= 0 && x < w && y < h && d[i + 3] > 200 && like(d, i, colour);
+    };
+    // 2 for open water or a harbour, 1 for the thin line of a stream.
+    return (x, y) => (AREAS[2].fill && [AREAS[2].fill, AREAS[2].ripple, AREAS[2].edge].some((c) => at(x, y, c)) ? 2 : at(x, y, LINES[0].fill) ? 1 : 0);
+  }
+
+  // The stretches of each kind, worked out once. A named room claims half of each way out of it.
+  function ways(data) {
+    if (data.ways) return data.ways;
+    const found = { bridge: [], planks: [], steps: [], wall: [], dirt: [] }, named = new Map(), water = waterOf(data);
+    // Park paths are a lattice already drawn thin: tracks over them would be a tangle.
+    const park = new Set((data.parks || []).map((r) => r[1] + ',' + r[2]));
+    for (const r of data.rooms) {
+      let kind = r[4] === 'outside' && !r[8] && wayOf(r[3]);
+      if (kind === 'dirt' && park.has(r[1] + ',' + r[2])) kind = null;
+      if (kind) named.set(r[1] + ',' + r[2], kind);
+    }
+    for (const [x1, y1, x2, y2, link] of data.links) {
+      if (link !== 'street' && link !== 'journey') continue;
+      const long = Math.hypot(x2 - x1, y2 - y1);
+      if (!long || long > 40) continue;
+      // Water under the middle and on both sides of it is water being crossed, not followed.
+      const nx = (-(y2 - y1) / long) * 8, ny = ((x2 - x1) / long) * 8;
+      const over = [0.3, 0.5, 0.7].filter((t) => {
+        const x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t, middle = water(x, y);
+        return middle === 1 || (middle === 2 && water(x + nx, y + ny) === 2 && water(x - nx, y - ny) === 2);
+      }).length;
+      const a = named.get(x1 + ',' + y1), b = named.get(x2 + ',' + y2), mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      if (over && a !== 'planks' && b !== 'planks') { found.bridge.push([x1, y1, x2, y2]); continue; }
+      if (a && a === b) { found[a].push([x1, y1, x2, y2]); continue; }
+      if (a) found[a].push([x1, y1, mx, my]);
+      if (b) found[b].push([mx, my, x2, y2]);
+    }
+    return (data.ways = found);
+  }
+
+  function drawWays(ctx, data, sx, sy, z, seen) {
+    const found = ways(data);
+    const along = (list, draw) => {
+      for (const [a, b, c, d] of list) {
+        const x = sx(a), y = sy(b), ex = sx(c), ey = sy(d);
+        if (!seen(x, y) && !seen(ex, ey)) continue;
+        const long = Math.hypot(ex - x, ey - y);
+        ctx.save();
+        ctx.translate(x, y); ctx.rotate(Math.atan2(ey - y, ex - x));
+        draw(long);
+        ctx.restore();
+      }
+    };
+    const band = (long, wide, colour, from = 0) => { ctx.fillStyle = colour; ctx.fillRect(from, -wide * z / 2, long - from * 2, wide * z); };
+    // Marks at even steps along a stretch.
+    const every = (long, step, mark) => { for (let i = step * z / 2; i < long; i += step * z) mark(i); };
+    // On the region's own map the country ways are already dotted in.
+    if (!data.trailed) {
+      along(found.dirt, (long) => {
+        band(long, 7.2, '#a58a58');
+        band(long, 5, '#d5bd8b');
+        ctx.strokeStyle = '#a08452'; ctx.lineWidth = z * 0.7; ctx.setLineDash([2.4 * z, 2.2 * z]);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(long, 0); ctx.stroke();
+      });
+    }
+    along(found.planks, (long) => {
+      band(long, 8, '#6b4a2a');
+      band(long, 6.4, '#bd935d');
+      ctx.fillStyle = '#7a5632';
+      every(long, 2.6, (i) => ctx.fillRect(i, -3.2 * z, Math.max(0.6, z * 0.5), 6.4 * z));
+      ctx.fillStyle = '#4e3418';
+      every(long, 9, (i) => { for (const side of [-4, 4]) { ctx.beginPath(); ctx.arc(i, side * z, 1.1 * z, 0, Math.PI * 2); ctx.fill(); } });
+    });
+    along(found.steps, (long) => {
+      band(long, 7.2, '#8a7349');
+      band(long, 5.6, '#e6d6ac');
+      ctx.fillStyle = '#8a7349';
+      every(long, 2.2, (i) => ctx.fillRect(i, -3 * z, Math.max(0.7, z * 0.7), 6 * z));
+    });
+    along(found.wall, (long) => {
+      band(long, 11, '#6b5636');
+      band(long, 9.4, '#cdb98e');
+      band(long, 4.4, '#e3d2a6');
+      every(long, 4.6, (i) => {
+        for (const side of [-6.4, 4.4]) {
+          ctx.fillStyle = '#dcc596'; ctx.fillRect(i - z, side * z, 2.2 * z, 2 * z);
+          ctx.strokeStyle = '#6b5636'; ctx.lineWidth = z * 0.5; ctx.strokeRect(i - z, side * z, 2.2 * z, 2 * z);
+        }
+      });
+    });
+    along(found.bridge, (long) => {
+      // Its shadow on the water, the deck, and a stone parapet with posts down each side.
+      ctx.fillStyle = 'rgba(40,62,86,.28)'; ctx.fillRect(0, -3 * z, long, 9 * z);
+      band(long, 9, '#6b5636');
+      band(long, 7.6, '#c6ae80');
+      band(long, 4.6, '#efe3c2');
+      ctx.fillStyle = 'rgba(138,115,73,.55)';
+      every(long, 3, (i) => ctx.fillRect(i, -2.3 * z, Math.max(0.5, z * 0.35), 4.6 * z));
+      ctx.fillStyle = '#e3d2a6'; ctx.strokeStyle = '#6b5636'; ctx.lineWidth = z * 0.5;
+      every(long, 6, (i) => { for (const side of [-5, 2.8]) { ctx.fillRect(i - z, side * z, 2.2 * z, 2.2 * z); ctx.strokeRect(i - z, side * z, 2.2 * z, 2.2 * z); } });
+    });
   }
 
   // A gatehouse is many rooms on the map, floor beside floor, but it is one great building in
@@ -932,6 +1087,8 @@ const MapStyle = (() => {
     lines('special', 1.2 * z, '#7a4fd0', [3 * z, 3 * z]);
 
     if (data.journeys?.length) WorldArt.trails(ctx, data.journeys, [], sx, sy, scale, w, h);
+    // Bridges, piers, steps and walls, over the plain road.
+    if (z >= 0.6) drawWays(ctx, data, sx, sy, z, seen);
     // The world map has the region's journey there already.
     if (data.onward?.length && !bare) WorldArt.trails(ctx, data.onward, [], sx, sy, scale, w, h);
     // On the world map the city's own streets are set here instead.

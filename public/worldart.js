@@ -210,6 +210,9 @@ const WorldArt = (() => {
         if (grid[n] === ICE && Math.hypot(x * STEP - HUB[0], y * STEP - HUB[1]) < 85) grid[n] = MOUNTAIN;
       }
     }
+    // Which water is open is read before towns are given land to stand on: the bay under a
+    // town is still sea to the river finder, not a thousand threads of blue.
+    const unpatched = Uint8Array.from(grid);
     patch(grid, w, h, patches);
     const ground = Uint8Array.from(grid), away = new Uint8Array(w * h);
     let front = [];
@@ -289,7 +292,7 @@ const WorldArt = (() => {
         coasts.get(key).push(cross.slice(0, 4));
       }
     }
-    return (art = { w, h, grid, wash, coasts, block: BLOCK * STEP, rivers: rivers(image, BLOCK * STEP, grid, w), ground, far });
+    return (art = { w, h, grid, wash, coasts, block: BLOCK * STEP, rivers: rivers(image, BLOCK * STEP, unpatched, w), ground, far });
   }
 
   // The blue threads of the picture, joined up pixel to pixel, to be inked as lines. Read at
@@ -460,6 +463,66 @@ const WorldArt = (() => {
     pass((w) => w + Math.max(0.8, Math.min(2.4, u * 0.9)), '#4f7686');
     pass((w) => w, '#92c2e2');
     pass((w) => (w > 4 ? w * 0.18 : 0), 'rgba(232,244,244,.9)', [9, 14]);
+  }
+
+  // Where a country road meets a river there is a bridge. Found once for the roads as they lie.
+  function crossings(sheet) {
+    if (sheet.spans?.of === art.flow) return sheet.spans.list;
+    const { disc } = sheet, CELL = 64, grid = new Map(), list = [];
+    for (const { piece, size } of art.flow?.list || []) {
+      for (let i = 1; i < piece.length; i++) {
+        const seg = [disc.x + piece[i - 1][0] * disc.scale, disc.y + piece[i - 1][1] * disc.scale, disc.x + piece[i][0] * disc.scale, disc.y + piece[i][1] * disc.scale, size];
+        const key = ((seg[0] / CELL) | 0) + ',' + ((seg[1] / CELL) | 0);
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(seg);
+      }
+    }
+    for (const { points } of sheet.trails || []) {
+      for (let i = 1; i < points.length; i++) {
+        const [ax, ay] = points[i - 1], [bx, by] = points[i];
+        for (let cx = ((Math.min(ax, bx) / CELL) | 0) - 1; cx <= ((Math.max(ax, bx) / CELL) | 0) + 1; cx++) {
+          for (let cy = ((Math.min(ay, by) / CELL) | 0) - 1; cy <= ((Math.max(ay, by) / CELL) | 0) + 1; cy++) {
+            for (const [x1, y1, x2, y2, size] of grid.get(cx + ',' + cy) || []) {
+              const den = (bx - ax) * (y2 - y1) - (by - ay) * (x2 - x1);
+              if (!den) continue;
+              const t = ((x1 - ax) * (y2 - y1) - (y1 - ay) * (x2 - x1)) / den, s = ((x1 - ax) * (by - ay) - (y1 - ay) * (bx - ax)) / den;
+              if (t < 0 || t > 1 || s < 0 || s > 1) continue;
+              const x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+              // A winding river can cross a road twice in a yard: one bridge serves.
+              if (!list.some((o) => Math.hypot(o.x - x, o.y - y) < 24)) list.push({ x, y, angle: Math.atan2(by - ay, bx - ax), size });
+            }
+          }
+        }
+      }
+    }
+    sheet.spans = { of: art.flow, list };
+    return list;
+  }
+
+  function bridges(ctx, sheet, sx, sy, z, u, w, h) {
+    const road = Math.max(1.5, Math.min(3, 2.4 * z));
+    for (const { x, y, angle, size } of crossings(sheet)) {
+      const px = sx(x), py = sy(y);
+      if (px < -40 || py < -40 || px > w + 40 || py > h + 40) continue;
+      const long = Math.max(road * 4, broad(size, u) * 1.5 + road * 3), wide = road * 3.4;
+      // Too small to be seen as anything but a blot.
+      if (long < 7) continue;
+      ctx.save();
+      ctx.translate(px, py); ctx.rotate(angle);
+      ctx.fillStyle = 'rgba(40,62,86,.25)'; ctx.fillRect(-long / 2 + 1, -wide / 2 + 2.5, long, wide);
+      ctx.fillStyle = '#e8d9b2'; ctx.fillRect(-long / 2, -wide / 2, long, wide);
+      ctx.strokeStyle = '#6b5636'; ctx.lineWidth = Math.max(1, road * 0.7); ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const side of [-1, 1]) {
+        // Parapets, splayed at either end.
+        ctx.moveTo(-long / 2 - road, side * (wide / 2 + road)); ctx.lineTo(-long / 2 + road, side * wide / 2);
+        ctx.lineTo(long / 2 - road, side * wide / 2); ctx.lineTo(long / 2 + road, side * (wide / 2 + road));
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#6a3a18'; ctx.lineWidth = road * 0.8; ctx.setLineDash([road * 2, road * 1.6]);
+      ctx.beginPath(); ctx.moveTo(-long / 2, 0); ctx.lineTo(long / 2, 0); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // ---- roads, drawn as a traveller would mark them ----
@@ -857,5 +920,5 @@ const WorldArt = (() => {
     ctx.restore();
   }
 
-  return { prepare, draw, lettering, frame, chain, thin, pen, trails, town, streams, mouths, waters };
+  return { prepare, draw, lettering, frame, chain, thin, pen, trails, town, streams, mouths, waters, bridges };
 })();

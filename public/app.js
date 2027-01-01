@@ -38,7 +38,7 @@ function connectLocal() {
   socket.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.t === 'hello') hello(m);
-    else if (m.t === 'out') { const plain = m.data.replace(LINK_MARKS, ''); write(m.data); heard(plain); watchFights(plain); watchPlayers(plain); watchAliases(plain); watchOffers(plain); }
+    else if (m.t === 'out') { const plain = m.data.replace(LINK_MARKS, ''); write(m.data); heard(plain); watchFights(plain); watchSight(plain); watchPlayers(plain); watchAliases(plain); watchOffers(plain); }
     else if (m.t === 'state') apply(m.state);
     else if (m.t === 'chat') { addChat(m.entry); tellAlert(m.entry); }
     else if (m.t === 'user') { user = m.user; drawUser(); }
@@ -2123,14 +2123,53 @@ function orders(steps, seen = new Set()) {
   return all;
 }
 
+// "map door text" says the same in the game window, and often sees further. The latest look wins.
+let looked = null, askedAt = 0, looking = '', partLine = '';
+function watchSight(data) {
+  const lines = (partLine + data).split('\n');
+  partLine = lines.pop().slice(-2000);
+  for (const raw of lines) {
+    // Your own command, echoed. A prompt with no line end can stand in front of it.
+    const echo = raw.indexOf('\x1b[36m> ');
+    if (echo >= 0) {
+      if (/^(?:map|mdt)\b/.test(raw.slice(echo + 7))) askedAt = Date.now();
+      looking = '';
+      continue;
+    }
+    const line = raw.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b?MXP<[^>]*>|[\r\x07]/g, '').replace(/^(?:> )+/, '').trim();
+    // The game wraps a long look over several lines: it is read when its sentence ends.
+    looking = line ? `${looking} ${line}`.trim().slice(-4000) : '';
+    if (!/[.!]$/.test(line)) continue;
+    const text = looking;
+    looking = '';
+    // Someone quoting a look is not one.
+    if (/\b(?:tells you|says|asks|exclaims)\b[^:]*:|^\(/.test(text)) continue;
+    if (!new RegExp(`\\b(?:is|are) ${STEPS}`, 'i').test(text)) continue;
+    const plainly = new RegExp(`the limit of your vision is ${STEPS}|\\b(?:doors?|exits?) ${BARE}(?:(?:, | and )${BARE})* of (?:here|${STEPS})`, 'i');
+    if (Date.now() - askedAt > 5000 && !plainly.test(text)) continue;
+    looked = { text, at: Date.now() };
+    clearTimeout(nearTimer);
+    nearTimer = setTimeout(findNearby, 150);
+  }
+}
+
+// "two Imperial guards" are two.
+const headsIn = (who) => who.reduce((sum, w) => {
+  const first = w.split(' ')[0].toLowerCase();
+  return sum + (NUMBERS.indexOf(first) + 1 || (first === 'ten' ? 10 : Number(first) || 1));
+}, 0);
+
 let nearby = [], writtenAt = 0, movedAt = 0, nearTimer = null;
 async function findNearby() {
-  const room = state.room, written = state.written;
+  const room = state.room;
+  const fresh = looked && looked.at > movedAt && looked.at >= writtenAt;
+  const written = fresh ? looked.text : writtenAt > movedAt - 500 ? state.written : '';
+  const asOf = [writtenAt, looked?.at].join();
   nearby = [];
   // An old written map would put people round the wrong room.
-  if (room?.map && room.known && written && writtenAt > movedAt - 500) {
+  if (room?.map && room.known && written) {
     const graph = await graphOf(room.map);
-    if (room !== state.room || written !== state.written) return;
+    if (room !== state.room || asOf !== [writtenAt, looked?.at].join()) return;
     const rooms = new Map();
     for (const { who, steps } of readNearby(written)) {
       let spot = null;
@@ -2152,6 +2191,7 @@ function drawNearby(sx, sy, at) {
   const named = step && Math.abs(sx(step.x) - sx(at.x)) >= 40;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 11px system-ui, sans-serif';
+  const labels = [], taken = [];
   for (const n of nearby) {
     const p = place(state.room.map, n.x, n.y);
     if (!p) continue;
@@ -2168,15 +2208,27 @@ function drawNearby(sx, sy, at) {
     ctx.beginPath(); ctx.arc(x, y, named ? 9 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     if (!named) continue;
     ctx.fillStyle = '#fff';
-    ctx.fillText(String(n.who.length), x, y + 0.5);
+    ctx.fillText(String(headsIn(n.who)), x, y + 0.5);
     let label = first.replace(/^(?:an?|the) /i, '');
     if (label.length > 22) label = label.slice(0, 21) + '…';
-    if (n.who.length > 1) label += ` +${n.who.length - 1}`;
-    const width = ctx.measureText(label).width + 8;
+    const more = headsIn(n.who) - headsIn([first]);
+    if (more) label += ` +${more}`;
+    taken.push([x - 10, y - 10, x + 10, y + 10]);
+    labels.push({ label, x, y });
+  }
+  // Names go on once every badge is down: above its own, or below, or beside, wherever is clear.
+  for (const { label, x, y } of labels) {
+    const width = ctx.measureText(label).width + 8, half = width / 2, w = canvas.clientWidth;
+    const clear = (b) => taken.every((t) => b[0] >= t[2] || b[2] <= t[0] || b[1] >= t[3] || b[3] <= t[1]);
+    const box = [[0, -19], [0, 19], [half + 12, 0], [-half - 12, 0], [0, -35], [0, 35]]
+      .map(([dx, dy]) => { const cx = Math.max(half + 2, Math.min(w - half - 2, x + dx)); return [cx - half, y + dy - 8, cx + half, y + dy + 7]; })
+      .find(clear);
+    if (!box) continue;
+    taken.push(box);
     ctx.fillStyle = 'rgba(14,18,26,.88)';
-    ctx.fillRect(x - width / 2, y - 27, width, 15);
+    ctx.fillRect(box[0], box[1], width, 15);
     ctx.fillStyle = '#fff';
-    ctx.fillText(label, x, y - 19);
+    ctx.fillText(label, box[0] + half, box[1] + 8);
   }
   ctx.restore();
 }
@@ -2282,6 +2334,7 @@ function drawSheet(sx, sy, z, w, h, styled, plain) {
     for (const r of p.data.rooms) ctx.fillRect(px(r[1]) - 1, py(r[2]) - 1, 3, 3);
   };
   WorldArt.trails(ctx, view.data.trails, view.data.doorways, sx, sy, z, w, h);
+  if (ground) WorldArt.bridges(ctx, view.data, sx, sy, z, z * disc.scale, w, h);
   view.data.parts.filter((p) => !p.city).forEach(part);
   const cities = view.data.parts.filter((p) => p.city);
   for (const p of cities) {
