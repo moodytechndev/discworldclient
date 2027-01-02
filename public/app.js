@@ -136,7 +136,7 @@ function apply(change) {
   // What was seen in the last room stays there.
   if ('room' in change) for (const [name, seen] of fights) if (Date.now() - seen.at > 1500) fights.delete(name);
   if ('room' in change || 'scene' in change || 'party' in change) setTimeout(showFights, 0);
-  if ('scene' in change) { Scene.set(state.scene); drawShield(); drawCompanion(); }
+  if ('scene' in change) { Scene.set(state.scene); drawShield(); drawCompanion(); drawByRoom(); }
   if ('group' in change) { drawGroup(); drawShield(); }
   if ('party' in change || 'group' in change) drawParty();
   if ('ascii' in change) $('#ascii').textContent = state.ascii.replace(/\\n/g, '\n');
@@ -184,10 +184,20 @@ const chip = (name, up, detail) => el('span', { className: 'chip ' + (up ? 'up' 
   title: up ? `${name} is up` : up === false ? `${name} is down` : `${name}: not seen yet. Press the check button.`,
   textContent: up ? `✔ ${name} ON${detail ? ' · ' + detail : ''}` : up === false ? `✖ ${name} OFF` : `${name} ?` });
 // A row for each of the others in your group.
+// Health and guild points as the game last worded them, filled roughly to match.
+function vital(p, label, v) {
+  if (!v) return [];
+  const level = label === 'GP' ? ' gp' : v.pct <= 30 ? ' low' : v.pct <= 60 ? ' mid' : '';
+  return [el('span', { className: 'vital' + level, title: `${p.name}: ${label} ${v.word}, checked ${ago(p.checked).replace(/(min)$/, '$1 ago')}. "Check party" asks again.` },
+    el('i', { style: `width: ${v.pct}%` }), el('b', { textContent: `${label} ${v.word}` }))];
+}
 function drawParty() {
   const party = state.party || [], box = $('#party');
   box.hidden = !party.length;
   box.replaceChildren(...party.map((p) => el('div', {}, el('b', { textContent: p.name }),
+    ...vital(p, 'HP', p.health), ...vital(p, 'GP', p.points),
+    // With bars to show, the shields go on a line of their own under them.
+    ...(p.health ? [el('span', { className: 'under' })] : []),
     chip('Impact', p.impact.up, p.impact.note), chip('Skin', p.skin.up),
     // The rest only when there is something to show, to keep the row short.
     ...(p.holy.up ? [chip('Holy', true)] : []), ...p.floating.map((f) => chip('Floating', true, f.name)),
@@ -236,9 +246,24 @@ function drawXp() {
   g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(10,12,16,.9)'; g.strokeText(text, w / 2, h / 2, w - 8);
   g.fillStyle = '#fff'; g.fillText(text, w / 2, h / 2, w - 8);
-  button.title = `Experience earned over ${ago(x.since).replace('just now', 'the last minute')}. Click to start again.`;
+  button.title = `Experience earned over ${ago(x.since).replace('just now', 'the last minute')}. Click to start again, right-click for group kills.`;
 }
 $('#xpgraph').onclick = () => send({ t: 'xpreset' });
+$('#xpgraph').addEventListener('contextmenu', (ev) => {
+  ev.preventDefault();
+  closeMenu();
+  const rows = (state.tally || []).map(({ name, kills, since }) => {
+    const hours = (Date.now() - since) / 3600000;
+    const rate = hours >= 1 / 60 ? ` · ${Math.round(kills / hours)}/h` : '';
+    return el('div', { textContent: `${name}: ${kills} ${kills === 1 ? 'kill' : 'kills'}${rate} · ${ago(since)}` });
+  });
+  menu = el('div', { className: 'menu tally' }, el('b', { textContent: state.group?.members?.length ? 'Group kills since joining' : 'Your kills' }), ...rows,
+    el('small', { textContent: 'Counts the kills you see. The game does not tell you others\u2019 experience.' }));
+  document.body.append(menu);
+  const size = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(ev.clientX, window.innerWidth - size.width - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(ev.clientY, window.innerHeight - size.height - 4)) + 'px';
+});
 setInterval(() => { drawShields(); drawXp(); }, 15000);
 
 // ---------------- game text with ANSI colour ----------------
@@ -988,7 +1013,7 @@ function drawGroup() {
   add.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); send({ t: 'groupadd', name: add.value }); add.value = ''; } };
   const label = g.name ? `Group "${g.name}":` : g.members.length ? 'Group:' : 'No group seen.';
   $('#group').replaceChildren(el('span', { textContent: label }),
-    el('button', { textContent: 'Check party', title: 'Sends "group shields"', onclick: () => send({ t: 'input', line: 'group shields' }) }), add);
+    el('button', { textContent: 'Check party', title: 'Sends "group status brief" and "group shields"', onclick: () => ['group status brief', 'group shields'].forEach((line) => send({ t: 'input', line })) }), add);
 }
 
 // Who "attack everything" leaves alone: shopkeepers, pets, players and so on, as in the "ka" alias.
@@ -2159,8 +2184,44 @@ const headsIn = (who) => who.reduce((sum, w) => {
   return sum + (NUMBERS.indexOf(first) + 1 || (first === 'ten' ? 10 : Number(first) || 1));
 }, 0);
 
+// The Room tab: what is in sight, one room to a heading, nearest first.
+function drawByRoom() {
+  const fresh = looked && looked.at > movedAt && looked.at >= writtenAt;
+  // The game's own written map is still good if it came with this room.
+  const sent = writtenAt > movedAt - 500 ? state.written || '' : '';
+  const rooms = new Map();
+  const at = (steps) => {
+    const count = new Map();
+    for (const way of steps) count.set(way, (count.get(way) || 0) + 1);
+    const key = [...count].map((c) => c.join()).sort().join(';');
+    if (!rooms.has(key)) rooms.set(key, { far: steps.length, name: [...count].map(([way, n]) => `${n} ${way}`).join(', ') || 'Here', who: [], ways: new Map(), edge: false });
+    return rooms.get(key);
+  };
+  const steps = (said) => [...said.matchAll(new RegExp(`(\\w+) (?:miles? )?(${BARE})`, 'gi'))]
+    .flatMap(([, n, way]) => Array(NUMBERS.indexOf(n.toLowerCase()) + 1).fill(way.toLowerCase()));
+  for (const t of state.scene?.things || []) at([]).who.push(t.name);
+  for (const { who, steps: path } of readNearby(fresh ? looked.text : sent)) at(path).who.push(...who);
+  // Doors and exits stay put, so they are taken from both.
+  for (const text of [sent, fresh ? looked.text : '']) {
+    const clean = text.replace(/\x1b?\[\d*z|mxp<[^>]*>/gi, '').replace(/\s+/g, ' ');
+    for (const m of clean.matchAll(new RegExp(`\\b(door|exit)s? (${BARE}(?:(?:, | and )${BARE})*) of (here|${STEPS})`, 'gi'))) {
+      const ways = at(steps(m[3])).ways, kind = m[1].toLowerCase();
+      if (!ways.has(kind)) ways.set(kind, new Set());
+      for (const way of m[2].toLowerCase().split(/, | and /)) ways.get(kind).add(way);
+    }
+    for (const m of clean.matchAll(new RegExp(`the limit of your vision is (${STEPS})`, 'gi'))) at(steps(m[1])).edge = true;
+  }
+  const list = [...rooms.values()].filter((r) => r.who.length || r.ways.size).sort((a, b) => a.far - b.far || a.name.localeCompare(b.name));
+  $('#byroom').replaceChildren(...list.flatMap((r) => [
+    el('h4', { textContent: r.edge ? `${r.name} (edge of sight)` : r.name }),
+    ...r.who.map((name) => el('div', { textContent: name[0].toUpperCase() + name.slice(1) })),
+    ...[...r.ways].map(([kind, ways]) => el('div', { className: 'way', textContent: `${kind[0].toUpperCase() + kind.slice(1)}${ways.size > 1 ? 's' : ''}: ${[...ways].join(', ')}` })),
+  ]));
+}
+
 let nearby = [], writtenAt = 0, movedAt = 0, nearTimer = null;
 async function findNearby() {
+  drawByRoom();
   const room = state.room;
   const fresh = looked && looked.at > movedAt && looked.at >= writtenAt;
   const written = fresh ? looked.text : writtenAt > movedAt - 500 ? state.written : '';

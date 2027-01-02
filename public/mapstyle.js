@@ -707,6 +707,56 @@ const MapStyle = (() => {
     });
   }
 
+  // Places of many rooms that are one great building, known by their rooms' names.
+  const HALLS = [
+    { name: "Warriors' Guild", rooms: /^(Warriors' Guild\b|Hall of Heroes$)/, roof: ['#c2b7a2', '#a89d89', '#968b78'] },
+    { name: 'Job Market', rooms: /\bJob Market\b/, roof: ['#dfa96c', '#c68f55', '#b27f49'] },
+  ];
+  function halls(data) {
+    return HALLS.flatMap((h) => {
+      const own = data.rooms.filter((r) => !r[8] && h.rooms.test(r[3]));
+      // Rooms of the same name across town are some other place.
+      const g = own.filter((r) => Math.abs(r[1] - own[0][1]) <= 40 && Math.abs(r[2] - own[0][2]) <= 40);
+      if (g.length < 3) return [];
+      const xs = g.map((r) => r[1]), ys = g.map((r) => r[2]);
+      const box = [Math.min(...xs) - 6, Math.min(...ys) - 6, Math.max(...xs) + 6, Math.max(...ys) + 4];
+      const inside = (r) => r[1] >= box[0] && r[1] <= box[2] && r[2] >= box[1] && r[2] <= box[3];
+      return [{ box, inside, name: h.name, hall: h }];
+    });
+  }
+
+  function hall(ctx, g, sx, sy, u) {
+    const x0 = sx(g.box[0]), y0 = sy(g.box[1]), x1 = sx(g.box[2]), y1 = sy(g.box[3]);
+    const wide = x1 - x0, face = (y1 - y0) * 0.42, eave = y1 - face, [light, mid, dark] = g.hall.roof;
+    ctx.lineWidth = Math.max(0.8, u * 0.4); ctx.strokeStyle = PEN; ctx.lineJoin = ctx.lineCap = 'round';
+    const shape = (points, fill) => {
+      ctx.beginPath(); points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+    };
+    const box = (x, y, w, h, fill) => shape([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], fill);
+    ctx.fillStyle = 'rgba(112,74,40,.22)'; ctx.fillRect(x0 + 3 * u, y0 + 3 * u, wide, y1 - y0);
+    // The front wall, with a great door and a row of windows either side.
+    box(x0, eave, wide, face, '#e6d3a4');
+    const door = Math.min(7 * u, wide * 0.24), mx = (x0 + x1) / 2;
+    ctx.beginPath();
+    ctx.moveTo(mx - door / 2, y1); ctx.lineTo(mx - door / 2, y1 - face * 0.5);
+    ctx.arc(mx, y1 - face * 0.5, door / 2, Math.PI, 0);
+    ctx.lineTo(mx + door / 2, y1);
+    ctx.fillStyle = '#6e4a28'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mx, y1); ctx.lineTo(mx, y1 - face * 0.5 - door / 2); ctx.stroke();
+    const room = (wide - door) / 2, pane = Math.min(3 * u, room / 5);
+    for (const from of [x0, mx + door / 2]) {
+      for (const at of [0.3, 0.7]) box(from + room * at - pane / 2, eave + face * 0.28, pane, face * 0.4, '#8fa9b5');
+    }
+    // A hipped roof over the whole of it, with two chimneys.
+    for (const at of [0.2, 0.74]) box(x0 + wide * at, y0 - 2 * u, 3.4 * u, 5 * u, '#b9a277');
+    const t = y0, b = eave + 1.5 * u, l = x0 - 2 * u, r = x1 + 2 * u, ridge = (t + b) / 2, hip = Math.min((b - t) * 0.6, wide / 4);
+    shape([[l, t], [r, t], [r - hip, ridge], [l + hip, ridge]], light);
+    shape([[l + hip, ridge], [r - hip, ridge], [r, b], [l, b]], mid);
+    shape([[l, t], [l + hip, ridge], [l, b]], mid);
+    shape([[r, t], [r, b], [r - hip, ridge]], dark);
+  }
+
   function gatehouse(ctx, g, sx, sy, u) {
     const x0 = sx(g.box[0]), y0 = sy(g.box[1]), x1 = sx(g.box[2]), y1 = sy(g.box[3]);
     const face = 9 * u, half = 5.5 * u, road = g.level ? sy(g.road) : sx(g.road), dark = '#4e3018';
@@ -808,7 +858,7 @@ const MapStyle = (() => {
     const says = (r) => (r[7] ? 4 : 0) + (r[6] ? 2 : 0) + (r[5] === 'shop' ? 1 : 0);
     const spots = new Map();
     // Whatever is inside a gatehouse is covered by it.
-    data.gates = gatehouses(data);
+    data.gates = [...gatehouses(data), ...halls(data)];
     data.under = new Set();
     for (const r of data.rooms) {
       const where = at(r[1], r[2]), kind = buildingKind(r), had = spots.get(where);
@@ -1150,7 +1200,7 @@ const MapStyle = (() => {
     // Nearer ones stand in front of those behind.
     standing.sort((a, b) => a.y - b.y || a.x - b.x);
     for (const s of standing) building(ctx, s.x, s.y, s.u, s.r, s.kind);
-    for (const g of gates) if (seen(sx(g.box[0]), sy(g.box[1])) || seen(sx(g.box[2]), sy(g.box[3]))) gatehouse(ctx, g, sx, sy, z);
+    for (const g of gates) if (seen(sx(g.box[0]), sy(g.box[1])) || seen(sx(g.box[2]), sy(g.box[3]))) (g.hall ? hall : gatehouse)(ctx, g, sx, sy, z);
     // His boats, at the quays.
     for (const [bx, by] of data.ships || []) {
       const x = sx(bx), y = sy(by);

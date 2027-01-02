@@ -544,6 +544,62 @@ const Scenery = (() => {
     scatter(w, y1 - y0, 27, (x, y, n) => { ctx.strokeStyle = n % 3 ? 'rgba(160,210,230,.4)' : 'rgba(230,248,255,.6)'; ctx.beginPath(); ctx.arc(x, y0 + y + 7, 10, Math.PI * 1.25, Math.PI * 1.75); ctx.stroke(); });
   };
 
+  // A market is ringed with stalls: along the back, down both sides and across the front, each
+  // under its own cloth with its own wares. [x, y of its foot] for the room's size.
+  function stallsOf(w, h) {
+    const back = [0.13, 0.31, 0.69, 0.87].map((f) => [w * f, 66]);
+    const sides = w < 420 ? [] : [0.43, 0.73].flatMap((f) => [[34, h * f], [w - 34, h * f]]);
+    const front = h < 280 ? [] : [[w * 0.24, h - 6], [w * 0.76, h - 6]];
+    return [...back, ...sides, ...front];
+  }
+  const CLOTHS = ['#b8403a', '#3f6f9f', '#4f8a48', '#c99a2c', '#85486e'];
+  const WARES = [
+    // Fruit heaped up.
+    (x, y) => { for (const [row, n] of [[0, 5], [1, 4], [2, 2]]) for (let i = 0; i < n; i++) dot(x - (n - 1) * 4 + i * 8, y - 18 - row * 5, 4, ['#d86a2a', '#c8403a', '#d8c040'][(row + i) % 3]); },
+    // Bread.
+    (x, y) => { for (const [dx, dy] of [[-14, 0], [0, 0], [14, 0], [-7, -6], [7, -6]]) { oval(x + dx, y - 19 + dy, 7, 4, '#c88a44'); box(x + dx - 3, y - 21 + dy, 2, 3, '#e8c080'); box(x + dx + 1, y - 21 + dy, 2, 3, '#e8c080'); } },
+    // Pots and jugs.
+    (x, y) => { for (const [dx, r] of [[-15, 6], [-2, 8], [13, 5]]) { dot(x + dx, y - 16 - r, r, '#a8603a'); box(x + dx - r * 0.4, y - 17 - r * 2.3, r * 0.8, r * 0.6, '#8a4a2a'); dot(x + dx - r * 0.35, y - 18 - r, r * 0.25, '#d89a70'); } },
+    // Bolts of cloth.
+    (x, y) => { ['#6a5acd', '#2e8b8b', '#c86a8a', '#d8b048'].forEach((c, i) => { box(x - 19 + i * 10, y - 30 + (i % 2) * 3, 8, 15 - (i % 2) * 3, c); oval(x - 15 + i * 10, y - 30 + (i % 2) * 3, 4, 2, '#f0e8d0'); }); },
+    // Cabbages and greens.
+    (x, y) => { for (const [dx, dy] of [[-13, 0], [0, 0], [13, 0], [-6, -7], [7, -7]]) { dot(x + dx, y - 19 + dy, 6, '#5c8c3c'); dot(x + dx - 1, y - 20 + dy, 3.4, '#9cc46c'); } },
+    // Wheels of cheese.
+    (x, y) => { for (const [dx, dy] of [[-11, 0], [10, 0], [0, -8]]) { box(x + dx - 9, y - 22 + dy, 18, 8, '#d8a830'); oval(x + dx, y - 22 + dy, 9, 3, '#f0cc60'); } },
+  ];
+  function marketStall(x, y, n) {
+    const cloth = CLOTHS[n % CLOTHS.length];
+    box(x - 24, y - 40, 3, 40, '#5a3d22'); box(x + 21, y - 40, 3, 40, '#5a3d22');
+    box(x - 20, y - 38, 40, 20, 'rgba(30,18,8,.35)');
+    box(x - 24, y - 15, 48, 15, '#7a5230');
+    for (let i = -16; i < 20; i += 9) box(x + i, y - 13, 1.5, 13, '#5a3d22');
+    box(x - 26, y - 17, 52, 4, '#a07a46');
+    WARES[(n * 5 + 1) % WARES.length](x, y);
+    // A peaked awning, striped, with a scalloped edge.
+    for (let i = 0; i < 6; i++) {
+      const a = x - 27 + i * 9, c = i % 2 ? '#eee4c8' : cloth;
+      poly(c, x - 18 + i * 6, y - 52, x - 12 + i * 6, y - 52, a + 9, y - 40, a, y - 40);
+      box(a, y - 40, 9, 3, c); dot(a + 4.5, y - 37, 4.5, c);
+    }
+    box(x - 19, y - 53, 38, 2, '#5a3d22');
+  }
+  function marketPlace(w, h) {
+    box(0, 0, w, h, '#6e604c');
+    scatter(w, h, 15, (x, y, n) => {
+      oval(x, y + 1, 7.4, 5.4, 'rgba(0,0,0,.25)');
+      oval(x, y, 7, 5, ['#93846a', '#8a7b63', '#9c8d72', '#857660'][((n % 4) + 4) % 4]);
+    });
+    // Straw and fallen leaves, trodden about.
+    scatter(w, h, 47, (x, y, n) => { if (n % 3 === 0) { box(x, y, 8, 1.4, '#c8b060'); box(x + 3, y + 3, 6, 1.2, '#b89c50'); } else if (n % 7 === 0) oval(x, y, 4, 2.4, '#5c8c3c'); });
+    const screen = ctx;
+    stallsOf(w, h).forEach(([x, y], n) => {
+      if (typeof Art !== 'object') return marketStall(x, y, n);
+      screen.save(); screen.translate(x, y);
+      Art.sprite(screen, (g) => { ctx = g; marketStall(0, 0, n); }, { x: -40, y: -66, w: 80, h: 76, light: [-20, -36, 24, 8] });
+      ctx = screen; screen.restore();
+    });
+  }
+
   const SETTINGS = {
     street: (w, h, e) => { grass(w, h, '#57504a', '#655d55'); ways(w, h, e, 120, '#9a9086', '#6e655c'); cobbles(w, h); },
     alley: (w, h, e) => { box(0, 0, w, h, '#2e2926'); scatter(w, h, 28, (x, y, n) => box(x - 12, y - 6, 22, 11, n % 3 ? '#4a3a32' : '#54423a')); ways(w, h, e, 74, '#1c1917', '#5a524a'); cobbles(w, h); },
@@ -588,7 +644,7 @@ const Scenery = (() => {
       for (let x = 18; x < w; x += 90) box(x, h * 0.28 - 12, 10, 20, '#4a3420');
     },
     square: (w, h) => flags(w, h, '#8f877a', '#6f675c'),
-    market: (w, h) => { flags(w, h, '#8a7c66', '#6a5e4c'); [0.13, 0.37, 0.63, 0.87].forEach((fx) => PROP.stall(w * fx, 62)); },
+    market: marketPlace,
     graveyard: (w, h, e) => {
       grass(w, h, '#3c4c34', '#4a5c40'); ways(w, h, e, 40, '#4a4238', '#6a6054');
       for (let x = 30; x < w; x += 58) { box(x - 9, 40, 18, 28, '#9a9aa0'); dot(x, 40, 9, '#9a9aa0'); box(x - 1, 42, 2, 14, '#555'); box(x - 6, 46, 12, 2, '#555'); }
@@ -998,7 +1054,7 @@ const Scenery = (() => {
 
   // Props of this room that will really be painted.
   // What a setting already paints for itself.
-  const BUILT_IN = { corridor: ['torch', 'rug', 'pillars'], stairwell: ['stairs'], cloister: ['pillars', 'arch', 'window', 'lawns'] };
+  const BUILT_IN = { market: ['stall'], corridor: ['torch', 'rug', 'pillars'], stairwell: ['stairs'], cloister: ['pillars', 'arch', 'window', 'lawns'] };
   const shown = ({ props, setting, outside }) => props.filter((p) => !(p === 'boat' && setting === 'ship')
     && !BUILT_IN[setting]?.includes(p)
     && !(p === 'rug' && ['hall', 'lounge', 'tent', 'house'].includes(setting)) && !(p === 'pillars' && ['hall', 'greathall'].includes(setting))
@@ -1020,9 +1076,13 @@ const Scenery = (() => {
     return [...shown(found).flatMap((p) => at[p] || []), ...(built[found.setting] || [])];
   }
 
+  // Where people would rather not stand, though they will in a crush: in front of a stall.
+  const soft = (found, w, h) => (found.setting === 'market' ? stallsOf(w, h).map(([x, y]) => rect(x - 28, y - 50, 56, 50)) : null);
+
   // Places for n figures with their name labels between top and bottom, clear of everything taken.
   // Figures shrink to fit; "over" counts the ones there is still no space for.
-  function arrange(n, w, top, bottom, taken) {
+  // stalls: given them, people stand about anywhere there is room, not in ranks from the middle.
+  function arrange(n, w, top, bottom, taken, stalls = null) {
     if (!n) return { spots: [], over: 0 };
     let free = [], scale = 1;
     for (scale of [1, 0.85, 0.7, 0.55, 0.45]) {
@@ -1040,6 +1100,9 @@ const Scenery = (() => {
       }
       if (free.length >= n) break;
     }
+    // The same muddle every time the picture is redrawn.
+    const muddle = ({ x, y }) => { const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return v - Math.floor(v); };
+    if (stalls) free.sort((a, b) => hits(a.box, stalls) - hits(b.box, stalls) || muddle(a) - muddle(b));
     const fits = free.length >= n ? n : Math.max(0, free.length - 1);
     const spots = free.slice(0, fits).sort((a, b) => a.row - b.row || a.x - b.x);
     return { spots, over: n - fits, more: n > fits ? free[fits] : null };
@@ -1048,7 +1111,7 @@ const Scenery = (() => {
   // Like arrange, but whoever already has a place keeps it. held maps a name to
   // the place it had; newcomers also steer clear of "avoid" (the furniture) if they can.
   // Kept places are added to taken.
-  function settle(keys, w, top, bottom, taken, held, avoid = []) {
+  function settle(keys, w, top, bottom, taken, held, avoid = [], stalls = null) {
     const spots = keys.map((key) => {
       const old = held.get(key);
       if (!old || hits(old.box, taken)) return null;
@@ -1056,8 +1119,8 @@ const Scenery = (() => {
       return old;
     });
     const waiting = keys.map((_, i) => i).filter((i) => !spots[i]);
-    let plan = arrange(waiting.length, w, top, bottom, [...taken, ...avoid]);
-    if (plan.over) plan = arrange(waiting.length, w, top, bottom, taken);
+    let plan = arrange(waiting.length, w, top, bottom, [...taken, ...avoid], stalls);
+    if (plan.over) plan = arrange(waiting.length, w, top, bottom, taken, stalls);
     plan.spots.forEach((spot, i) => { spots[waiting[i]] = spot; });
     return { spots, over: plan.over, more: plan.more };
   }
@@ -1070,7 +1133,7 @@ const Scenery = (() => {
     for (let y = 40; y <= h - 8; y += 20) for (let x = 24; x <= w - 24; x += 20) spare.push([x, y]);
     const edge = [...spare].sort((a, b) => Math.min(a[0], w - a[0], h - a[1]) - Math.min(b[0], w - b[0], h - b[1]));
     const usual = [...SPOTS.map(([fx, fy]) => [Math.max(36, Math.min(w - 36, w * fx)), h * fy]), ...edge];
-    const used = [...taken], out = [], count = {};
+    const used = [...taken, ...(soft(found, w, h) || [])], out = [], count = {};
     const put = (prop, places) => {
       const [wide, up, down] = SIZE[prop] || [70, 58, 6];
       count[prop] = (count[prop] || 0) + 1;
@@ -1145,6 +1208,6 @@ const Scenery = (() => {
     return { ...found, placed };
   }
 
-  return { pick, sky, draw, facade, facadeRect, doorway, arrange, settle, furnish, fixtures, wall };
+  return { pick, sky, draw, facade, facadeRect, doorway, arrange, settle, furnish, fixtures, soft, wall };
 })();
 if (typeof module !== 'undefined') module.exports = Scenery;

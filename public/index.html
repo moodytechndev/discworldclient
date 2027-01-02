@@ -12,9 +12,6 @@
   <button id="connect">Connect</button>
   <span id="status">Not connected</span>
   <span id="who"></span>
-  <div class="bar hp"><i></i><b>HP</b></div>
-  <div class="bar gp"><i></i><b>GP</b></div>
-  <div class="bar burden"><i></i><b>Burden</b></div>
   <button id="xpgraph" hidden><canvas></canvas></button>
   <button id="openmail" title="Read and send mail" hidden>✉ Mail</button>
   <button id="openkeys" title="Import your aliases and arrange your buttons">Buttons</button>
@@ -47,6 +44,11 @@
     <div id="output" aria-live="polite"></div>
     <div id="mine" class="panel">
     <h4>Shields and actions</h4>
+    <div id="vitals">
+      <div class="bar hp"><i></i><b>HP</b></div>
+      <div class="bar gp"><i></i><b>GP</b></div>
+      <div class="bar burden"><i></i><b>Burden</b></div>
+    </div>
     <div id="shields" class="tools"></div>
     <div id="party" hidden></div>
     <div id="group" class="tools"></div>
@@ -182,7 +184,8 @@
     </div>
     <div class="tab" id="tab-room" hidden>
       <pre id="ascii"></pre>
-      <p id="written"></p>
+      <div id="byroom"></div>
+      <details id="writtenbox"><summary>The game's own wording</summary><p id="written"></p></details>
     </div>
     </div>
   </aside>

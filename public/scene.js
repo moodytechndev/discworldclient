@@ -304,7 +304,7 @@ const Scene = (() => {
     ].map(([items, from, to]) => {
       // The other group's places are not up for grabs either.
       const others = data.things.filter((t) => !items.includes(t)).map((t) => memory.spots.get(key(t))?.box).filter(Boolean);
-      const plan = Scenery.settle(items.map(key), w, from, to, clear, memory.spots, [...others, ...furniture]);
+      const plan = Scenery.settle(items.map(key), w, from, to, clear, memory.spots, [...others, ...furniture], Scenery.soft(found, w, h));
       plan.spots.forEach((spot, i) => {
         if (!spot) return;
         memory.spots.set(key(items[i]), spot);

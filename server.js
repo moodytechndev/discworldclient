@@ -24,7 +24,7 @@ const { Logger } = require('./lib/logger');
 const { Money, ringWorry } = require('./lib/money');
 const { switchTo } = require('./lib/profiles');
 const quests = require('./lib/quests');
-const { Shields, PartyShields, XpMeter } = require('./lib/meters');
+const { Shields, PartyShields, GroupKills, XpMeter } = require('./lib/meters');
 const { Supplies, Gear, containersIn, follow } = require('./lib/supplies');
 const { CATEGORIES } = require('./lib/markers');
 const winfont = require('./lib/winfont');
@@ -241,7 +241,16 @@ state.group = group.view();
 const party = new PartyShields();
 state.party = [];
 const myName = () => (state.char?.capname || '').split(' ')[0];
-const showParty = () => { state.party = party.view(group.view().members, myName()); broadcast({ t: 'state', state: { party: state.party } }); };
+const tally = new GroupKills();
+tally.keep(['You']);
+state.tally = tally.view();
+const showTally = () => { state.tally = tally.view(); broadcast({ t: 'state', state: { tally: state.tally } }); };
+const showParty = () => {
+  state.party = party.view(group.view().members, myName());
+  broadcast({ t: 'state', state: { party: state.party } });
+  tally.keep(['You', ...state.party.map((p) => p.name).filter((n) => n !== myName())], group.view().name);
+  showTally();
+};
 const showGroup = () => { state.group = group.view(); broadcast({ t: 'state', state: { group: state.group } }); showParty(); };
 function followCompanion(line) {
   let changed = companion.line(line, scene.view().things);
@@ -353,6 +362,7 @@ function handleLine(line) {
   }
   // People talking about dropping things must not set off an alert.
   if (group.line(line)) showGroup();
+  if (!kind && tally.line(line)) showTally();
   if (!kind && shields.line(line)) showShields();
   if (!kind) {
     const seen = party.line(line, group.view().members, myName());
